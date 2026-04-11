@@ -9,7 +9,7 @@ CXXFLAGS = -m64 -g -O3 -std=c++17 -Wall -Wextra
 # Ruta grb - ACTUALIZADA A 13.0.1
 GUROBI_DIR = /opt/gurobi1301/linux64
 # Ruta de tu proyecto actual (ajustada a tu nuevo usuario)
-VER_DIR = /home/craster/Proyectos/NonLinearOPT/Programs/v1.0.7
+VER_DIR = /home/craster/Proyectos/NonLinearOPT/Programs/InnerModelHeuristic/
 
 # Rutas para includes (Agregamos Eigen3 aquí)
 INCLUDES = -I. \

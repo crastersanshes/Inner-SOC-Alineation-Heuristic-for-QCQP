@@ -3,7 +3,9 @@
 #include <cmath>
 #include <Eigen/Dense>
 #include "gurobi_c++.h"
+#include "config.h"
 #include "structures.h"
+
 
 /*
  * Función que entrega el modelo relajado:
@@ -37,7 +39,7 @@ GRBQuadExpr homogeneizedToGurobi(const Eigen::MatrixXd& H, GRBVar* vars){
             double coeff = H(i,j);
 
             // si el coeficiente es prácticamente 0, se lo salta
-            if (std::abs(coeff) < 1e-9) {continue;}
+            if (std::abs(coeff) < optConfig::TOL_ZERO) {continue;}
             
             if (i==0 && j == 0) {expr += coeff;}
             else if (i==0) {expr += coeff * vars[j-1];}
@@ -53,7 +55,7 @@ GRBLinExpr vectorToGurobi(const Eigen::VectorXd& vec, GRBVar* vars){
     GRBLinExpr expr= 0;
     for (int i{0}; i < vec.size(); ++i){
         double coeff = vec(i);
-        if (std::abs(coeff) < 1e-9) {continue;}
+        if (std::abs(coeff) < optConfig::TOL_ZERO) {continue;}
         if (i==0) {expr +=coeff;}
         else {expr += coeff *vars[i-1];}
     }
@@ -65,7 +67,7 @@ GRBLinExpr vectorToGurobi(const Eigen::VectorXd& vec, GRBVar* vars){
  *
  */
 void applyInnerApproximation(GRBModel& model, const QuadraticObject& qc, const Eigen::VectorXd& s_star){
-    GRBVar* vars = model.getVars();
+    std::unique_ptr<GRBVar[]> vars{model.getVars()};
 
     try {
         // computamos el gradiente
@@ -73,7 +75,7 @@ void applyInnerApproximation(GRBModel& model, const QuadraticObject& qc, const E
         
 
         // GRBQuadExpr lhs_convex = homogeneizedToGurobi(qc.H_pos, vars);
-        GRBLinExpr lin_expr = vectorToGurobi(grad, vars);
+        GRBLinExpr lin_expr = vectorToGurobi(grad, vars.get());
 
         // Agregamos la variable L (documentada)
         std::string L_name = "L_aux_" + qc.name;
@@ -88,7 +90,7 @@ void applyInnerApproximation(GRBModel& model, const QuadraticObject& qc, const E
 
         for (int k{0}; k < num_rows; ++k) {
             // Si la fila es muy cercana a 0, la saltamos
-            if (qc.M_pos.row(k).cwiseAbs().maxCoeff()<1e-9) {continue;}
+            if (qc.M_pos.row(k).cwiseAbs().maxCoeff()< optConfig::TOL_ZERO) {continue;}
 
             // Agregamos la variable 
             std::string X_name = "X_" + qc.name + "_" + std::to_string(k);
@@ -96,7 +98,7 @@ void applyInnerApproximation(GRBModel& model, const QuadraticObject& qc, const E
 
             GRBLinExpr X_lin = qc.M_pos(k,0);
             for (int j{1}; j <=num_vars; ++j) {
-                if(std::abs(qc.M_pos(k,j)) > 1e-9) {
+                if(std::abs(qc.M_pos(k,j)) > optConfig::TOL_ZERO) {
                     X_lin += qc.M_pos(k,j) * vars[j-1];
                 }
             }
@@ -111,12 +113,10 @@ void applyInnerApproximation(GRBModel& model, const QuadraticObject& qc, const E
     } catch (const std::exception& e) {
         std::cerr << "Error generando restricción SOCP: " << e.what() << "\n";
     }
-
-    delete[] vars;
 } 
 
 void applyEpigraphConstraint(GRBModel& model, const QuadraticObject& qc, const Eigen::VectorXd& s_star, GRBVar& z_var, int objSense){
-    GRBVar* vars= model.getVars();
+    std::unique_ptr<GRBVar[]> vars{model.getVars()};
 
     int num_rows = qc.M_pos.rows();
     int num_vars = qc.M_pos.cols()-1;
@@ -126,7 +126,7 @@ void applyEpigraphConstraint(GRBModel& model, const QuadraticObject& qc, const E
         GRBQuadExpr lhs_convex = 0;
         for (int k{0}; k < num_rows; ++k) {
             // Si la fila es muy cercana a 0, la saltamos
-            if (qc.M_pos.row(k).cwiseAbs().maxCoeff()<1e-9) {continue;}
+            if (qc.M_pos.row(k).cwiseAbs().maxCoeff()<optConfig::TOL_ZERO) {continue;}
 
             // Agregamos la variable 
             std::string X_name = "X_" + qc.name + "_" + std::to_string(k);
@@ -134,7 +134,7 @@ void applyEpigraphConstraint(GRBModel& model, const QuadraticObject& qc, const E
 
             GRBLinExpr X_lin = qc.M_pos(k,0);
             for (int j{1}; j <=num_vars; ++j) {
-                if(std::abs(qc.M_pos(k,j)) > 1e-9) {
+                if(std::abs(qc.M_pos(k,j)) > optConfig::TOL_ZERO) {
                     X_lin += qc.M_pos(k,j) * vars[j-1];
                 }
             }
@@ -147,7 +147,7 @@ void applyEpigraphConstraint(GRBModel& model, const QuadraticObject& qc, const E
 
         lhs_taylor += v(0);
         for (int j{1}; j < num_rows; ++j) {
-            if (std::abs(v(j)) > 1e-9) {
+            if (std::abs(v(j)) > optConfig::TOL_ZERO) {
                 lhs_taylor += v(j) * vars[j-1];
             }
         }
@@ -168,5 +168,4 @@ void applyEpigraphConstraint(GRBModel& model, const QuadraticObject& qc, const E
     }catch (const std::exception& e) {
         std::cerr << "Error generando restricción epígrafe: " << e.what() << "\n";
     }
-    delete[] vars;
 } 

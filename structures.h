@@ -12,6 +12,7 @@
 #include <cmath>
 #include "gurobi_c++.h"
 #include <memory>
+#include "config.h"
 
 
 /*
@@ -173,7 +174,7 @@ class freeSetGenerator {
             double inner_prod = s_star.transpose().dot(numerator);
 
             // Tolerancia restrictiva, para encontrar división por 0
-            if (inner_prod < 1e-6) throw std::runtime_error("El punto s_star no activa la parte negativa");
+            if (inner_prod < optConfig::TOL_FEASIBILITY) throw std::runtime_error("El punto s_star no activa la parte negativa");
         
             double denominator = std::sqrt(inner_prod);            
             return numerator / denominator;
@@ -183,7 +184,6 @@ class freeSetGenerator {
         // Creo que esta función esta demás para los propósitos actuales del programa
         static bool CheckConstraintSatisfaction(const QuadraticObject& qc,const Eigen::VectorXd& s_star, const Eigen::VectorXd& s){
             try {
-                double tolerance = 1e-6;
                 Eigen::VectorXd grad = computeGradient(qc.H_neg, s_star);
                 
                 // RHS, grad f(s*)^T * s
@@ -192,7 +192,7 @@ class freeSetGenerator {
 
                 // cierta tolerancia permisiva para que el RHS de la desigualdad sea positivo
                 // si es falso , claramente no cumple la restricción
-                if (linear_val < tolerance) {
+                if (linear_val < optConfig::TOL_FEASIBILITY) {
                     std::cout << "[Invalidez Geométrica]: Falla por negatividad LHS\n";
                     return false;}
 
@@ -203,7 +203,7 @@ class freeSetGenerator {
                 double slack = linear_squared - convex_val;
 
 
-                if (convex_val > (linear_squared + tolerance)) {
+                if (convex_val > (linear_squared + optConfig::TOL_FEASIBILITY)) {
                     std::cout << "[Solución Infactible]: s infactible sobre innerApprox\n";
                     return false;
                 }
@@ -234,7 +234,7 @@ class constraintProcessing{
                     // std::cout << "Espectro (Eigenvalues): " << obj_lambdas.transpose() << '\n';
                     std::cout << "Valor Propio Mínimo: " << minLambda << '\n';
 
-                    if (minLambda <= -1e-6){
+                    if (minLambda <= -optConfig::TOL_EIGENVALUE){
                         std::cout << "-> Estado: expresión de f.o NO CONVEXA" << '\n';
                         std::cout << "Registrando para aplicar truco del epígrafe\n";
                         
@@ -255,7 +255,7 @@ class constraintProcessing{
                             qcObj.H_neg = P * (-H_lambdas).cwiseMax(0.0).asDiagonal() * P.transpose();
                             
                             qcObj.M_pos = H_lambdas.cwiseMax(0.0).cwiseSqrt().asDiagonal() * P.transpose();
-                            qcObj.M_pos = (qcObj.M_pos.array().abs() > 1e-5).select(qcObj.M_pos, 0.0);
+                            qcObj.M_pos = (qcObj.M_pos.array().abs() > optConfig::TOL_SPECTRAL_SQRT).select(qcObj.M_pos, 0.0);
 
                             // Guardamos en el vector para procesarlo después
                             //processed.push_back(std::move(qcObj));
@@ -319,7 +319,7 @@ class constraintProcessing{
                     std::cout << "Valor Propio Mínimo: " << minLambda << '\n';
 
                     // Diagnóstico Final
-                    if (minLambda >= -1e-6) {
+                    if (minLambda >= -optConfig::TOL_EIGENVALUE) {
                         std::cout << "-> Estado: CONVEXA (PSD), saltando siguiente iteración..." << '\n';
                         return;
 
@@ -359,7 +359,7 @@ class constraintProcessing{
                     inst_qc.H_neg = P * v_neg.asDiagonal() * P.transpose();
 
                     inst_qc.M_pos = v_pos.cwiseSqrt().asDiagonal() * P.transpose();
-                    inst_qc.M_pos = (inst_qc.M_pos.array().abs() > 1e-5).select(inst_qc.M_pos, 0.0);
+                    inst_qc.M_pos = (inst_qc.M_pos.array().abs() > optConfig::TOL_SPECTRAL_SQRT).select(inst_qc.M_pos, 0.0);
 
                     processed.push_back(std::move(inst_qc));
                     // Por el continue, si llegamos hasta aqui, la restricción es no convexa

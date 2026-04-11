@@ -7,7 +7,9 @@
 #include <Eigen/Eigenvalues> // Funciona sin este header, pero es buena práctica por el solver
 #include <Eigen/Dense>
 #include <memory>
+#include "config.h"
 #include "structures.h"
+
 
 // declaraciones previas
 GRBModel getLinearRelaxation(GRBModel& og_model);
@@ -181,13 +183,13 @@ int main(int argc, char* argv[]) {
         if (solCount > 0) {
             double nu_val = nu.get(GRB_DoubleAttr_X);
             // Checkeo precisión
-            if (nu_val > 1e-4) {
+            if (nu_val > optConfig::TOL_INTERIOR_POINT) {
                 std::cout << "[!] Punto interior localizado...\n";
                 std::cout << "nu con valor: " << nu_val << '\n';
             } else {
                 std::cout << "[-] Punto en la frontera o en el interior, prácticamente nulo...\n";
             }
-            double ObjVal = auxModel.get(GRB_DoubleAttr_ObjVal);
+            //double ObjVal = auxModel.get(GRB_DoubleAttr_ObjVal);
             std::cout << "Total de " << solCount << " soluciones factibles encontradas.\n";
         } else {
             throw std::runtime_error("No se encontro solución factible");
