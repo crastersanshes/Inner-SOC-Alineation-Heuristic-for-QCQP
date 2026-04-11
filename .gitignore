@@ -1,0 +1,10 @@
+# Archivo de registro, logs
+analisis.log
+*.log
+
+# Ejecutable compilado
+solver_app
+
+# Archivos de debuggin
+debug_innerModel.lp
+*.lp

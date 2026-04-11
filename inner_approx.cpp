@@ -1,0 +1,172 @@
+#include <iostream>
+#include <stdexcept>
+#include <cmath>
+#include <Eigen/Dense>
+#include "gurobi_c++.h"
+#include "structures.h"
+
+/*
+ * Función que entrega el modelo relajado:
+ *     - Pasa variables enteras y binarias a continuas
+ *     - Elimina restricciones cuadráticas
+ */
+
+GRBModel getLinearRelaxation(GRBModel& og_model){
+    std::cout << "=== Generando relajación lineal\n";
+
+    GRBModel lpModel = GRBModel(og_model);
+    GRBModel relaxedModel = lpModel.relax();
+
+    int numQConstrs = relaxedModel.get(GRB_IntAttr_NumQConstrs);
+    if (numQConstrs > 0) {
+        GRBQConstr* qConstrs = relaxedModel.getQConstrs();
+        for (int i{0}; i< numQConstrs; ++i){
+            relaxedModel.remove(qConstrs[i]);
+        }
+        delete[] qConstrs;
+    }
+
+    return relaxedModel;
+}
+
+// Toma una matriz de Eigen y la pasa a expresión cuadrática en gurobi $x^\top Q x$
+GRBQuadExpr homogeneizedToGurobi(const Eigen::MatrixXd& H, GRBVar* vars){
+    GRBQuadExpr expr = 0;
+    for (int i{0}; i < H.rows(); ++i){
+        for (int j{0}; j < H.cols(); ++j){
+            double coeff = H(i,j);
+
+            // si el coeficiente es prácticamente 0, se lo salta
+            if (std::abs(coeff) < 1e-9) {continue;}
+            
+            if (i==0 && j == 0) {expr += coeff;}
+            else if (i==0) {expr += coeff * vars[j-1];}
+            else if (j==0) {expr += coeff * vars[i-1];}
+            else {expr += coeff * vars[i-1]*vars[j-1];}
+        }
+    }
+    return expr;
+}
+
+// Toma un vector de Eigen y lo pasa a expresión lineal de gurobi
+GRBLinExpr vectorToGurobi(const Eigen::VectorXd& vec, GRBVar* vars){
+    GRBLinExpr expr= 0;
+    for (int i{0}; i < vec.size(); ++i){
+        double coeff = vec(i);
+        if (std::abs(coeff) < 1e-9) {continue;}
+        if (i==0) {expr +=coeff;}
+        else {expr += coeff *vars[i-1];}
+    }
+    return expr;
+}
+
+/*
+ * Agrega una inner approximation al modelo tomando la solución homogeneizada s_star y 
+ *
+ */
+void applyInnerApproximation(GRBModel& model, const QuadraticObject& qc, const Eigen::VectorXd& s_star){
+    GRBVar* vars = model.getVars();
+
+    try {
+        // computamos el gradiente
+        Eigen::VectorXd grad = freeSetGenerator::computeGradient(qc.H_neg, s_star);
+        
+
+        // GRBQuadExpr lhs_convex = homogeneizedToGurobi(qc.H_pos, vars);
+        GRBLinExpr lin_expr = vectorToGurobi(grad, vars);
+
+        // Agregamos la variable L (documentada)
+        std::string L_name = "L_aux_" + qc.name;
+        // se define como L>=0 ya que es la base del cono
+        GRBVar L = model.addVar(0.0, GRB_INFINITY, 0.0, GRB_CONTINUOUS, L_name);
+        model.addConstr(L==lin_expr, "L_def_"+ qc.name);
+        
+        // Empezamos a construir el LHS 
+        GRBQuadExpr lhs_convex = 0;
+        int num_rows = qc.M_pos.rows();
+        int num_vars = qc.M_pos.cols()-1;
+
+        for (int k{0}; k < num_rows; ++k) {
+            // Si la fila es muy cercana a 0, la saltamos
+            if (qc.M_pos.row(k).cwiseAbs().maxCoeff()<1e-9) {continue;}
+
+            // Agregamos la variable 
+            std::string X_name = "X_" + qc.name + "_" + std::to_string(k);
+            GRBVar X_k = model.addVar(-GRB_INFINITY, GRB_INFINITY,0.0, GRB_CONTINUOUS, X_name);
+
+            GRBLinExpr X_lin = qc.M_pos(k,0);
+            for (int j{1}; j <=num_vars; ++j) {
+                if(std::abs(qc.M_pos(k,j)) > 1e-9) {
+                    X_lin += qc.M_pos(k,j) * vars[j-1];
+                }
+            }
+
+            model.addConstr(X_k == X_lin, "X_def_" + qc.name + "_" + std::to_string(k));
+            lhs_convex += X_k * X_k;
+        }
+        std::string cut_name = "Cut_SOC_" + qc.name;
+        model.addQConstr(lhs_convex <= L*L, cut_name);
+
+        std::cout << "=== Corte SOCP canónico de " << qc.name << " agregado\n";
+    } catch (const std::exception& e) {
+        std::cerr << "Error generando restricción SOCP: " << e.what() << "\n";
+    }
+
+    delete[] vars;
+} 
+
+void applyEpigraphConstraint(GRBModel& model, const QuadraticObject& qc, const Eigen::VectorXd& s_star, GRBVar& z_var, int objSense){
+    GRBVar* vars= model.getVars();
+
+    int num_rows = qc.M_pos.rows();
+    int num_vars = qc.M_pos.cols()-1;
+
+    try {
+        // Agregamos las restricciones 
+        GRBQuadExpr lhs_convex = 0;
+        for (int k{0}; k < num_rows; ++k) {
+            // Si la fila es muy cercana a 0, la saltamos
+            if (qc.M_pos.row(k).cwiseAbs().maxCoeff()<1e-9) {continue;}
+
+            // Agregamos la variable 
+            std::string X_name = "X_" + qc.name + "_" + std::to_string(k);
+            GRBVar X_k = model.addVar(-GRB_INFINITY, GRB_INFINITY,0.0, GRB_CONTINUOUS, X_name);
+
+            GRBLinExpr X_lin = qc.M_pos(k,0);
+            for (int j{1}; j <=num_vars; ++j) {
+                if(std::abs(qc.M_pos(k,j)) > 1e-9) {
+                    X_lin += qc.M_pos(k,j) * vars[j-1];
+                }
+            }
+            model.addConstr(X_k == X_lin, "X_def" + qc.name + "_" + std::to_string(k));
+            lhs_convex += X_k * X_k;
+        }
+
+        GRBLinExpr lhs_taylor = 0;
+        Eigen::VectorXd v = -2.0 * qc.H_neg * s_star;
+
+        lhs_taylor += v(0);
+        for (int j{1}; j < num_rows; ++j) {
+            if (std::abs(v(j)) > 1e-9) {
+                lhs_taylor += v(j) * vars[j-1];
+            }
+        }
+
+        double scalar_const = (s_star.transpose() * qc.H_neg * s_star).value();
+        lhs_taylor+=scalar_const;
+        
+        if (objSense == GRB_MINIMIZE) {
+            lhs_taylor -= z_var;
+        } else {
+            lhs_convex *= -1.0;
+            lhs_taylor = lhs_taylor * (-1.0) + z_var;
+        }
+
+        model.addQConstr(lhs_convex + lhs_taylor <= 0, "Epigraph_Constraint");
+        std::cout << "Relajación epígrafe añadida exítosamente...\n";
+
+    }catch (const std::exception& e) {
+        std::cerr << "Error generando restricción epígrafe: " << e.what() << "\n";
+    }
+    delete[] vars;
+} 
