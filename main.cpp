@@ -79,7 +79,6 @@ int main(int argc, char* argv[]) {
         }
         
        
-        model.update();
         
 
 
@@ -214,10 +213,12 @@ int main(int argc, char* argv[]) {
             vars_og[j].set(GRB_DoubleAttr_Start, incumbent(j+1));
         }
 
+        // EVALUACIÓN HARDCODED DEL INCUMBENTE SOBRE LA FUNCIÓN OBJETIVO ORIGINAL
+        /*
         model.update();
         model.set(GRB_IntParam_OutputFlag,1);
         model.optimize();
-
+        */
 
         // AQUI AGREGAR LA FUNCIÓN QUE VALUE EL INCUMBENTE EN LA FUNCIÓN OBJETIVO
         double value_incumbent_obj = EvaluateObj(incumbent, qcObj);
