@@ -39,6 +39,15 @@ struct QuadraticObject{
     
 };
 
+/*
+ Objeto para retornar el estado análitico de cada iteración 
+ */
+struct IterationResult {
+    Eigen::VectorXd s_iteration;
+    double objectiveValue;
+    int solverStatus;
+};
+
 
 /*
  * Clase constructora que analiza la expresión cuadrática, sea restricción o función objetivo y las

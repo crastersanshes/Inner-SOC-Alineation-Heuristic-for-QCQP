@@ -20,6 +20,12 @@ namespace optConfig{
     // Tolerancia específica para la variable de centralidad nu en modelo auxiliar 
     constexpr double TOL_INTERIOR_POINT = 1e-4;
 
+    
+    constexpr double TOL_CONV_S = 1e-4;   // Tolerancia relativa para el vector (agregar a config.h)
+    
+    constexpr  double TOL_CONV_OBJ = 1e-5;
+    
+
 }
 
 #endif

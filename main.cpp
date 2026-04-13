@@ -45,6 +45,7 @@ int main(int argc, char* argv[]) {
 
         int numVars = model.get(GRB_IntAttr_NumVars);
         int numQConstrs = model.get(GRB_IntAttr_NumQConstrs);
+        int objSense = model.get(GRB_IntAttr_ModelSense);
         bool objIsNonConvex = false;
 
         
@@ -98,6 +99,7 @@ int main(int argc, char* argv[]) {
 
         // Envolvemos el puntero al array en un smartpointer
         std::unique_ptr<GRBQConstr[]> cloned_QConstrs {innerModel.getQConstrs()};
+        // eliminamos restricciones no convexas
         for (const auto& qc: processed) {
             try{
                 innerModel.remove(cloned_QConstrs[qc.id]);
@@ -106,20 +108,6 @@ int main(int argc, char* argv[]) {
             } 
         }
         
-        
-        /*GRBQConstr* cloned_QConstrs = innerModel.getQConstrs();
-        // eliminar restricciones cuadráticas no convexas (originales)
-        for (const auto& qc: processed) {
-            if (!qc.isObjective) {
-                try{
-                    innerModel.remove(cloned_QConstrs[qc.id]);
-                } catch (const GRBException& e) {
-                    std::cerr << "Error borrando " << qc.name << ": " << e.getMessage() << '\n';
-                }
-            }
-        }
-        delete[] cloned_QConstrs;
-        */
         // Relajación convexa lista. Ahora toca conseguir el incumbente y empezar a iterar.
         std::cout << "Eliminación de restricciones cuadráticas no convexas éxitosa\n";
 
@@ -249,8 +237,6 @@ int main(int argc, char* argv[]) {
         
         // 2.1 Aplicamos truco de epígrafe
 
-        int objSense = innerModel.get(GRB_IntAttr_ModelSense);
-        std::cout << '\n';
         GRBVar z_epigraph;
         
         // Agregamos la variable y se modifica la función objetivo
@@ -279,8 +265,8 @@ int main(int argc, char* argv[]) {
         
         std::cout << '\n';
         std::cout << "Inyectando Warm Start (s*) al InnerModel...\n";
-        GRBVar* inner_vars = innerModel.getVars();
         
+        std::unique_ptr<GRBVar[]> inner_vars{innerModel.getVars()};
         // Mapeamos incumbent(j+1) a vars[j] ya que incumbent(0) corresponde a t=1
         for (int j = 0; j < numVars; ++j) {
             inner_vars[j].set(GRB_DoubleAttr_Start, incumbent(j+1));
@@ -292,7 +278,7 @@ int main(int argc, char* argv[]) {
             double objVal_og = auxModel.get(GRB_DoubleAttr_ObjVal);
             z_epigraph.set(GRB_DoubleAttr_Start, objVal_og);
         }
-        delete[] inner_vars;
+
         std::cout << '\n';
         
         //innerModel.set(GRB_IntParam_NumericFocus, 3);
