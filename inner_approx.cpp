@@ -170,7 +170,7 @@ void applyEpigraphConstraint(GRBModel& model, const QuadraticObject& qc, const E
     }
 } 
 
-GRBModel getConvexModel(const GRBModel& model, const std::vector<QuadraticObject>& processed){
+GRBModel getConvexModel(const GRBModel& model, const std::vector<QuadraticObject>& processed, int numVars){
     GRBModel innerModel = GRBModel(model);
     // Se continuizan las variables enteras o binarias
     std::unique_ptr<GRBVar[]> vars {innerModel.getVars()};
@@ -203,8 +203,9 @@ IterationResult executeInnerIteration(
     int objSense,
     int numVars
 ) {
+    IterationResult result;
     try{
-        IterationResult result;
+        
         // Creamos el innerModel local
         GRBModel innerModel = GRBModel(model);
         // Aplicamos truco del epígrafe
@@ -212,18 +213,17 @@ IterationResult executeInnerIteration(
         if (objIsNonConvex) {
                 z_epigraph = innerModel.addVar(-GRB_INFINITY, GRB_INFINITY, 0.0, GRB_CONTINUOUS, "z");
                 innerModel.setObjective(GRBLinExpr(z_epigraph), objSense);
-        }
-        applyEpigraphConstraint(innerModel, qcObj, s_current, z_epigraph, objSense);
+                applyEpigraphConstraint(innerModel, qcObj, s_current, z_epigraph, objSense);
+
+                //inyectamos z_epigrah
+                double objVal_last_it {EvaluateObj(s_current, qcObj)};
+                z_epigraph.set(GRB_DoubleAttr_Start, objVal_last_it);
+            }
+        
         
         // Aplicamos cortes SOCP evaluados en s_current
         for (const auto& qc: processed) {
             applyInnerApproximation(innerModel, qc, s_current);   
-        }
-
-        //inyectamos z_epigrah
-        if(objIsNonConvex) {
-            double objVal_last_it {EvaluateObj(s_current, qcObj)};
-            z_epigrah.set(GRB_DoubleAttr_Start, objVal_last_it)
         }
 
         std::unique_ptr<GRBVar[]> inner_vars{innerModel.getVars()};
@@ -252,12 +252,11 @@ IterationResult executeInnerIteration(
                 result.s_iteration(j+1) = inner_vars[j].get(GRB_DoubleAttr_X);
             }
         } else {
-            // Si el solver falla (infactible u otro status), rellenamos con datos seguros
+            // En caso de infactibilidad u otro status, rellenamos con datos seguros
             // para evitar un segmentation fault, el bucle externo manejará la parada.
             result.s_iteration = s_current;
-            result.objectiveValue = 1e30; // Un número absurdamente grande (indicador de falla)
+            result.objectiveValue = 1e30; // big M
         }
-
     } catch (const GRBException& e) {
         std::cerr << "[-] Error interno de Gurobi en Iteración: " << e.getMessage() << "\n";
         result.solverStatus = -1; 

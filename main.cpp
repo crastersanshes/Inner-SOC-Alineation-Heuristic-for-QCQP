@@ -17,6 +17,16 @@ GRBQuadExpr homogeneizedToGurobi(const Eigen::MatrixXd& H, GRBVar* vars);
 GRBLinExpr vectorToGurobi(const Eigen::VectorXd& H, GRBVar* vars);
 void applyInnerApproximation(GRBModel& model, const QuadraticObject& qc, const Eigen::VectorXd& s_star);
 void applyEpigraphConstraint(GRBModel& model, const QuadraticObject& qc, const Eigen::VectorXd& s_star, GRBVar& z_var, int objSense);
+GRBModel getConvexModel(const GRBModel& model, const std::vector<QuadraticObject>& processed, int numVars);
+IterationResult executeInnerIteration(
+    const GRBModel& model,
+    const std::vector<QuadraticObject>& processed, 
+    const QuadraticObject& qcObj, 
+    const Eigen::VectorXd& s_current, 
+    bool objIsNonConvex,
+    int objSense,
+    int numVars
+);
 
 int main(int argc, char* argv[]) {
     // Chequeamos que se hayan ingresado 2 argumentos al ejecutar
@@ -86,28 +96,8 @@ int main(int argc, char* argv[]) {
         // 2. Construcción de aproximación interior convexa (QCP)
         std::cout << "=== 2. Aproximación interior convexa ===\n";
 
-        GRBModel innerModel = GRBModel(model);
+        GRBModel baseConvexModel = getConvexModel(model, processed, numVars);
 
-        // Se continuizan las variables enteras o binarias
-        std::unique_ptr<GRBVar[]> vars {innerModel.getVars()};
-        for (int j{0}; j < numVars; ++j) {
-            char type = vars[j].get(GRB_CharAttr_VType);
-            if (type != GRB_CONTINUOUS) {
-                vars[j].set(GRB_CharAttr_VType, GRB_CONTINUOUS);
-            }
-        }
-
-        // Envolvemos el puntero al array en un smartpointer
-        std::unique_ptr<GRBQConstr[]> cloned_QConstrs {innerModel.getQConstrs()};
-        // eliminamos restricciones no convexas
-        for (const auto& qc: processed) {
-            try{
-                innerModel.remove(cloned_QConstrs[qc.id]);
-            } catch (const GRBException& e) {
-                std::cerr << "Error borrando " << qc.name << ": " << e.getMessage() << '\n';
-            } 
-        }
-        
         // Relajación convexa lista. Ahora toca conseguir el incumbente y empezar a iterar.
         std::cout << "Eliminación de restricciones cuadráticas no convexas éxitosa\n";
 
@@ -134,19 +124,6 @@ int main(int argc, char* argv[]) {
             throw std::runtime_error("No se encontro solución factible");
         }
 
-        /*
-        Eigen::VectorXd incumbent_og = Eigen::VectorXd::Zero(numVars+1);
-        incumbent_og(0)= 1.0; // t = 1 
-
-        
-        std::unique_ptr<GRBVar[]> vars_og {model.getVars()};
-        for (int j{0}; j< numVars; ++j) {
-            incumbent_og(j+1) = vars_og[j].get(GRB_DoubleAttr_X);
-            std::cout << incumbent_og(j+1) << '\n';
-        }
-
-        std::cout << '\n';
-        */
 
         // 3.1 Modelo auxiliar para encontrar solución interior.
         GRBModel auxModel = GRBModel(model);
@@ -182,6 +159,7 @@ int main(int argc, char* argv[]) {
             throw std::runtime_error("No se encontro solución factible");
         }
 
+        // Construimos el primer incumbente para el modelo
         Eigen::VectorXd incumbent = Eigen::VectorXd::Zero(numVars+1);
         incumbent(0)= 1.0; // t = 1 
         for (int j{0}; j< numVars; ++j) {
@@ -194,7 +172,6 @@ int main(int argc, char* argv[]) {
             }
         }
 
-        // model.reset(1);
         // Evaluamos el incumbente del modelo auxiliar en el modelo original
         std::unique_ptr<GRBVar[]> vars_og {model.getVars()};
         for (int j = 0; j < numVars; ++j) {
@@ -208,16 +185,13 @@ int main(int argc, char* argv[]) {
         model.optimize();
         */
 
-        // AQUI AGREGAR LA FUNCIÓN QUE VALUE EL INCUMBENTE EN LA FUNCIÓN OBJETIVO
-        double value_incumbent_obj = EvaluateObj(incumbent, qcObj);
-        std::cout << "El valor del incumbente (auxModel) evaluado en la función obj es " << value_incumbent_obj << '\n';
+        // Función que calcula el valor objetivo del modelo original con el incumbente
+        std::cout << "El valor del incumbente (auxModel) evaluado en la función obj es " << EvaluateObj(incumbent, qcObj) << '\n';
 
-        //double objVal_nu = model.get(GRB_DoubleAttr_ObjVal);
+       
         
-        //std::cout << "El valor de la función objetivo evaluado en nu " << objVal_nu << '\n';
-        // ---
-        
-        // checkamos manualmente si efectivamente la solución es factible en las restricciones cuadráticas
+        /* Esta sección corresponde a un checkador manual de factibilidad
+
         std::cout << "Revisión manual factibilidad solución modelo original, sobre NLQC.\n";
         int checker = 0;
         for (const auto& qc: processed) {
@@ -234,120 +208,79 @@ int main(int argc, char* argv[]) {
             std::cout << "InnerModel infactible sobre s^*\n";
             std::cout << "Análisis requerido...\n";
         }
-        
-        // 2.1 Aplicamos truco de epígrafe
+        */
 
-        GRBVar z_epigraph;
+        // AQUI COLOCAR el bucle con executeInnerIteration
+        std::cout << "\n === 3. Inicialización Algoritmo ====\n";
         
-        // Agregamos la variable y se modifica la función objetivo
-        if (objIsNonConvex) {
-            std::cout << "Aplicamos reformulación del epigrafe...\n";
-            z_epigraph = innerModel.addVar(-GRB_INFINITY, GRB_INFINITY, 0.0, GRB_CONTINUOUS, "z");
-            innerModel.update();
+        Eigen::VectorXd s_current = incumbent;
+        double z_current = EvaluateObj(incumbent, qcObj);
+        
+        const int MAX_ITER{50};
+        int k{0};
+        bool converged = false;
 
-            innerModel.setObjective(GRBLinExpr(z_epigraph), objSense);
-        }
+        std::cout << "\n========================================================\n";
+        std::cout << "INICIANDO OPTIMIZACIÓN SECUENCIAL (INNER APPROXIMATION)\n";
+        std::cout << "========================================================\n";
 
-        applyEpigraphConstraint(innerModel, qcObj, incumbent, z_epigraph, objSense);
-        // 2.2 Agregamos las aproximaciones interiores al modelo
-        for (const auto& qc: processed) {
-            applyInnerApproximation(innerModel, qc, incumbent);   
-        }
 
-        std::cout << '\n';
-        std::cout << "Contrucción innerModel éxitosa\n";
-        innerModel.set(GRB_IntParam_NonConvex, 0);
+        while (k < MAX_ITER && !converged) {
+            std::cout << "\n[ Iteración k = " << k << " ]------------------------------------\n";
 
-        std::cout << "InnerModel listo para ser ejecutado...\n";
-        innerModel.write("debug_innerModel.lp");
-        std::cout << "Archivo 'debug_innerModel.lp'generado...\n";
-        
-        
-        std::cout << '\n';
-        std::cout << "Inyectando Warm Start (s*) al InnerModel...\n";
-        
-        std::unique_ptr<GRBVar[]> inner_vars{innerModel.getVars()};
-        // Mapeamos incumbent(j+1) a vars[j] ya que incumbent(0) corresponde a t=1
-        for (int j = 0; j < numVars; ++j) {
-            inner_vars[j].set(GRB_DoubleAttr_Start, incumbent(j+1));
-        }
-        
-        // Inicializamos la variable del epígrafe si existe
-        if (objIsNonConvex) {
-            // Extraemos el valor objetivo del modelo original evaluado en s*
-            double objVal_og = auxModel.get(GRB_DoubleAttr_ObjVal);
-            z_epigraph.set(GRB_DoubleAttr_Start, objVal_og);
-        }
+            // 1. Ejecutar el oráculo de optimización local (Construye, resuelve y destruye)
+            IterationResult result = executeInnerIteration(baseConvexModel, processed, qcObj, s_current, objIsNonConvex, objSense, numVars);
 
-        std::cout << '\n';
-        
-        //innerModel.set(GRB_IntParam_NumericFocus, 3);
-        //innerModel.set(GRB_IntParam_BarHomogeneous, 1);
-    
-        innerModel.update();
-        std::cout << "Optimizando InnerModel...\n";
-        try{
-            innerModel.optimize();
-        } catch (const GRBException& e) {
-            if (e.getErrorCode() == 10020) {
-                std::cerr << "\n>>> [ALERTA DE RIGOR] ERROR 10020: Matriz no-PSD detectada.\n";
-                std::cerr << ">>> Gurobi exige un ajuste diagonal (eigenvalue negativo).\n";
-                std::cerr << ">>> Acción requerida: Abre 'debug_modelo_convexo.lp' y busca términos cuadráticos negativos.\n\n";
+            // 2. Control de Estado del Solver
+            if (result.solverStatus == GRB_INFEASIBLE) {
+                std::cout << "\n[!] El subproblema k=" << k << " resultó INFACTIBLE.\n";
+                std::cout << ">>> El corte ha seccionado completamente la región de búsqueda local.\n";
+                std::cout << ">>> (FASE 2: Aquí se implementará la perturbación / Backtracking).\n";
+                
+                // Por ahora, abortamos el ciclo para permitir el análisis post-mortem
+                break; 
             }
-            throw;
+            else if (result.solverStatus != GRB_OPTIMAL && result.solverStatus != GRB_SUBOPTIMAL) {
+                std::cerr << "\n[!] Falla numérica crítica. Status de Gurobi: " << result.solverStatus << '\n';
+                break;
+            }
+
+            // 3. Cálculo de Métricas de Convergencia Rigurosas (Invariantes a la Escala)
+            
+            // Error relativo espacial (Norma L2)
+            double norm_diff = (result.s_iteration - s_current).norm();
+            double norm_curr = s_current.norm();
+            double rel_error_s = norm_diff / std::max(1.0, norm_curr); 
+            
+            // Error relativo en la función objetivo
+            double abs_diff_z = std::abs(result.objectiveValue - z_current);
+            double rel_error_z = abs_diff_z / std::max(1.0, std::abs(z_current));
+
+            std::cout << "  > Valor Objetivo Local : " << result.objectiveValue << '\n';
+            std::cout << "  > Delta Espacial ||s|| : " << rel_error_s << '\n';
+            std::cout << "  > Delta Objetivo |z|   : " << rel_error_z << '\n';
+
+            // 4. Evaluación del Criterio de Parada
+            if (rel_error_s <= optConfig::TOL_CONV_S || rel_error_z <= optConfig::TOL_CONV_OBJ) {
+                std::cout << "\n[+] CONVERGENCIA ALCANZADA en k=" << k << ".\n";
+
+                converged = true;
+            }
+
+            // 5. Actualización del Estado para la iteración k+1
+            s_current = result.s_iteration;
+            z_current = result.objectiveValue;
+            ++k;
         }
 
-        int status_final = innerModel.get(GRB_IntAttr_Status);
-
-        if (status_final == GRB_OPTIMAL) {
-
-            std::cout << "\n[+] La optimización ha sido exitosa (Óptimo matemático demostrado)\n";
-            std::cout << "Valor Objetivo: " << innerModel.get(GRB_DoubleAttr_ObjVal) << '\n';
-        
-        } else if (status_final == GRB_SUBOPTIMAL) {
-
-            std::cout << "\n[~] El InnerModel finalizó en estado SUBÓPTIMO (Status 13).\n";
-            std::cout << ">>> Esto indica un mal condicionamiento numérico en la matriz de los conos.\n";
-            std::cout << ">>> Gurobi logró mantener una solución factible, pero no puede garantizar la optimalidad.\n";
-            std::cout << "Valor Objetivo Subóptimo: " << innerModel.get(GRB_DoubleAttr_ObjVal) << '\n';
-            
-        } else if (status_final == GRB_INFEASIBLE) {
-            std::cout << "\n[!] El InnerModel es INFACTIBLE. Iniciando cálculo del IIS...\n";
-            
-            // Computar el subsistema irreducible inconsistente
-            innerModel.computeIIS();
-            innerModel.write("innerModel_infactible.ilp");
-            std::cout << "[*] Archivo 'innerModel_infactible.ilp' generado exitosamente.\n\n";
-            
-            // Inspección de restricciones lineales
-            GRBConstr* constrs = innerModel.getConstrs();
-            int nConstrs = innerModel.get(GRB_IntAttr_NumConstrs);
-            std::cout << "--- Restricciones Lineales en Conflicto (IIS) ---\n";
-            for (int i = 0; i < nConstrs; ++i) {
-                if (constrs[i].get(GRB_IntAttr_IISConstr) == 1) {
-                    std::cout << "- " << constrs[i].get(GRB_StringAttr_ConstrName) << '\n';
-                }
-            }
-            delete[] constrs;
-
-            // Inspección de restricciones cuadráticas
-            GRBQConstr* qconstrs = innerModel.getQConstrs();
-            int nQConstrs = innerModel.get(GRB_IntAttr_NumQConstrs);
-            std::cout << "--- Restricciones Cuadráticas en Conflicto (IIS) ---\n";
-            for (int i = 0; i < nQConstrs; ++i) {
-                if (qconstrs[i].get(GRB_IntAttr_IISQConstr) == 1) {
-                    std::cout << "- " << qconstrs[i].get(GRB_StringAttr_QCName) << '\n';
-                }
-            }
-            delete[] qconstrs;
-            
-            std::cout << "\n>>> Revisa el archivo 'innerModel_infactible.ilp' para evaluar analíticamente el conflicto geométrico.\n";
-        
-        } else {
-            std::cout << "\n[?] El InnerModel terminó con un estado inesperado: " << status_final << '\n';
+        // Resumen post bucle 
+        if (!converged && k == MAX_ITER) {
+            std::cout << "\n[-] ALERTA: Límite máximo de iteraciones (" << MAX_ITER << ") alcanzado sin convergencia.\n";
+            std::cout << ">>> Posible comportamiento cíclico (chattering) cerca de la frontera de los conos.\n";
         }
 
-        std::cout << "Estado final del Solver: " << status_final << '\n';
+        std::cout << "\n=== Mejor Solución Encontrada ===\n";
+        std::cout << "Valor Objetivo Final: " << z_current << '\n';
 
     } catch (const GRBException& e) {
         std::cerr << "[Error Gurobi] Código: " << e.getErrorCode() << " - " << e.getMessage() << '\n';
