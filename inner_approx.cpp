@@ -190,6 +190,8 @@ GRBModel getConvexModel(const GRBModel& model, const std::vector<QuadraticObject
             std::cerr << "Error borrando " << qc.name << ": " << e.getMessage() << '\n';
         } 
     }
+
+    innerModel.update();
     return innerModel;
 }
 
