@@ -325,7 +325,7 @@ class constraintProcessing{
 
                     // Corrección warning: Usamos la variable o la eliminamos. Aquí la mostramos.
                     // std::cout << "Espectro (Eigenvalues): " << lambdas.transpose() << '\n';
-                    std::cout << "Valor Propio Mínimo: " << minLambda << '\n';
+                    // std::cout << "Valor Propio Mínimo: " << minLambda << '\n';
 
                     // Diagnóstico Final
                     if (minLambda >= -optConfig::TOL_EIGENVALUE) {
@@ -334,13 +334,13 @@ class constraintProcessing{
 
                     } else {
                         std::cout << "-> Estado: NO CONVEXA (Indefinida)\n";
-                        std::cout << "  Candidata para generar cortes de intersección\n";
+                        // std::cout << "  Candidata para generar cortes de intersección\n";
                     }
 
                     
 
 
-                    std::cout << "Realizando homogeneización, diagonalización y separación espectral.\n";                
+                    // std::cout << "Realizando homogeneización, diagonalización y separación espectral.\n";                
                     
                     // Homogeneización
                     inst_qc.H = GurobiAnalyzer::ExtendedMatrix_Builder(inst_qc);

@@ -66,7 +66,14 @@ GRBLinExpr vectorToGurobi(const Eigen::VectorXd& vec, GRBVar* vars){
  * Agrega una inner approximation al modelo tomando la solución homogeneizada s_star y 
  *
  */
-void applyInnerApproximation(GRBModel& model, const QuadraticObject& qc, const Eigen::VectorXd& s_star){
+void applyInnerApproximation(
+    GRBModel& model, 
+    const QuadraticObject& qc, 
+    const Eigen::VectorXd& s_star,
+    std::vector<GRBVar>& tempVars,
+    std::vector<GRBConstr>& tempConstr,
+    std::vector<GRBQConstr>& tempQConstr
+){
     std::unique_ptr<GRBVar[]> vars{model.getVars()};
 
     try {
@@ -81,8 +88,11 @@ void applyInnerApproximation(GRBModel& model, const QuadraticObject& qc, const E
         std::string L_name = "L_aux_" + qc.name;
         // se define como L>=0 ya que es la base del cono
         GRBVar L = model.addVar(0.0, GRB_INFINITY, 0.0, GRB_CONTINUOUS, L_name);
-        model.addConstr(L==lin_expr, "L_def_"+ qc.name);
+        tempVars.push_back(L);
         
+        GRBConstr l_def = model.addConstr(L==lin_expr, "L_def_"+ qc.name);
+        tempConstr.push_back(l_def);
+
         // Empezamos a construir el LHS 
         GRBQuadExpr lhs_convex = 0;
         int num_rows = qc.M_pos.rows();
@@ -95,6 +105,7 @@ void applyInnerApproximation(GRBModel& model, const QuadraticObject& qc, const E
             // Agregamos la variable 
             std::string X_name = "X_" + qc.name + "_" + std::to_string(k);
             GRBVar X_k = model.addVar(-GRB_INFINITY, GRB_INFINITY,0.0, GRB_CONTINUOUS, X_name);
+            tempVars.push_back(X_k);
 
             GRBLinExpr X_lin = qc.M_pos(k,0);
             for (int j{1}; j <=num_vars; ++j) {
@@ -103,19 +114,30 @@ void applyInnerApproximation(GRBModel& model, const QuadraticObject& qc, const E
                 }
             }
 
-            model.addConstr(X_k == X_lin, "X_def_" + qc.name + "_" + std::to_string(k));
+            GRBConstr x_def = model.addConstr(X_k == X_lin, "X_def_" + qc.name + "_" + std::to_string(k));
+            tempConstr.push_back(x_def);
             lhs_convex += X_k * X_k;
         }
         std::string cut_name = "Cut_SOC_" + qc.name;
-        model.addQConstr(lhs_convex <= L*L, cut_name);
+        GRBQConstr q_cut = model.addQConstr(lhs_convex <= L*L, cut_name);
+        tempQConstr.push_back(q_cut);
 
-        std::cout << "=== Corte SOCP canónico de " << qc.name << " agregado\n";
+        // std::cout << "=== Corte SOCP canónico de " << qc.name << " agregado\n";
     } catch (const std::exception& e) {
         std::cerr << "Error generando restricción SOCP: " << e.what() << "\n";
     }
 } 
 
-void applyEpigraphConstraint(GRBModel& model, const QuadraticObject& qc, const Eigen::VectorXd& s_star, GRBVar& z_var, int objSense){
+void applyEpigraphConstraint(
+    GRBModel& model, 
+    const QuadraticObject& qc, 
+    const Eigen::VectorXd& s_star, 
+    GRBVar& z_var, 
+    int objSense,
+    std::vector<GRBVar>& tempVars,
+    std::vector<GRBConstr>& tempConstr,
+    std::vector<GRBQConstr>& tempQConstr
+){
     std::unique_ptr<GRBVar[]> vars{model.getVars()};
 
     int num_rows = qc.M_pos.rows();
@@ -131,6 +153,7 @@ void applyEpigraphConstraint(GRBModel& model, const QuadraticObject& qc, const E
             // Agregamos la variable 
             std::string X_name = "X_" + qc.name + "_" + std::to_string(k);
             GRBVar X_k = model.addVar(-GRB_INFINITY, GRB_INFINITY,0.0, GRB_CONTINUOUS, X_name);
+            tempVars.push_back(X_k);
 
             GRBLinExpr X_lin = qc.M_pos(k,0);
             for (int j{1}; j <=num_vars; ++j) {
@@ -138,7 +161,8 @@ void applyEpigraphConstraint(GRBModel& model, const QuadraticObject& qc, const E
                     X_lin += qc.M_pos(k,j) * vars[j-1];
                 }
             }
-            model.addConstr(X_k == X_lin, "X_def" + qc.name + "_" + std::to_string(k));
+            GRBConstr x_def = model.addConstr(X_k == X_lin, "X_def" + qc.name + "_" + std::to_string(k));
+            tempConstr.push_back(x_def);
             lhs_convex += X_k * X_k;
         }
 
@@ -162,8 +186,9 @@ void applyEpigraphConstraint(GRBModel& model, const QuadraticObject& qc, const E
             lhs_taylor = lhs_taylor * (-1.0) + z_var;
         }
 
-        model.addQConstr(lhs_convex + lhs_taylor <= 0, "Epigraph_Constraint");
-        std::cout << "Relajación epígrafe añadida exítosamente...\n";
+        GRBQConstr q_cut = model.addQConstr(lhs_convex + lhs_taylor <= 0, "Epigraph_Constraint");
+        tempQConstr.push_back(q_cut);
+        //std::cout << "Relajación epígrafe añadida exítosamente...\n";
 
     }catch (const std::exception& e) {
         std::cerr << "Error generando restricción epígrafe: " << e.what() << "\n";
@@ -197,7 +222,7 @@ GRBModel getConvexModel(const GRBModel& model, const std::vector<QuadraticObject
 
 
 IterationResult executeInnerIteration(
-    const GRBModel& model,
+    GRBModel& innerModel,
     const std::vector<QuadraticObject>& processed, 
     const QuadraticObject& qcObj, 
     const Eigen::VectorXd& s_current, 
@@ -206,16 +231,20 @@ IterationResult executeInnerIteration(
     int numVars
 ) {
     IterationResult result;
+
+    std::vector<GRBVar> tempVars;
+    std::vector<GRBConstr> tempConstrs;
+    std::vector<GRBQConstr> tempQConstrs;
     try{
-        
-        // Creamos el innerModel local
-        GRBModel innerModel = GRBModel(model);
+        GRBQuadExpr originalObjective = innerModel.getObjective();
         // Aplicamos truco del epígrafe
         GRBVar z_epigraph;
         if (objIsNonConvex) {
                 z_epigraph = innerModel.addVar(-GRB_INFINITY, GRB_INFINITY, 0.0, GRB_CONTINUOUS, "z");
+                tempVars.push_back(z_epigraph);
+                
                 innerModel.setObjective(GRBLinExpr(z_epigraph), objSense);
-                applyEpigraphConstraint(innerModel, qcObj, s_current, z_epigraph, objSense);
+                applyEpigraphConstraint(innerModel, qcObj, s_current, z_epigraph, objSense, tempVars, tempConstrs, tempQConstrs);
 
                 //inyectamos z_epigrah
                 double objVal_last_it {EvaluateObj(s_current, qcObj)};
@@ -225,7 +254,7 @@ IterationResult executeInnerIteration(
         
         // Aplicamos cortes SOCP evaluados en s_current
         for (const auto& qc: processed) {
-            applyInnerApproximation(innerModel, qc, s_current);   
+            applyInnerApproximation(innerModel, qc, s_current, tempVars, tempConstrs, tempQConstrs);  
         }
 
         std::unique_ptr<GRBVar[]> inner_vars{innerModel.getVars()};
@@ -259,6 +288,20 @@ IterationResult executeInnerIteration(
             result.s_iteration = s_current;
             result.objectiveValue = 1e30; // big M
         }
+
+        // Rollback
+        for (auto& qc : tempQConstrs) { innerModel.remove(qc); }
+        for (auto& c : tempConstrs)   { innerModel.remove(c); }
+        for (auto& v : tempVars)      { innerModel.remove(v); }
+        
+
+        if (objIsNonConvex) {
+            innerModel.setObjective(originalObjective, objSense);
+        }
+
+        innerModel.update();
+
+
     } catch (const GRBException& e) {
         std::cerr << "[-] Error interno de Gurobi en Iteración: " << e.getMessage() << "\n";
         result.solverStatus = -1; 
