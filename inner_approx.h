@@ -1,0 +1,34 @@
+#ifndef INNER_APPROX_H
+#define INNER_APPROX_H
+GRBModel getLinearRelaxation(GRBModel& og_model);
+GRBQuadExpr homogeneizedToGurobi(const Eigen::MatrixXd& H, GRBVar* vars);
+GRBLinExpr vectorToGurobi(const Eigen::VectorXd& H, GRBVar* vars);
+void applyInnerApproximation(
+    GRBModel& model, 
+    const QuadraticObject& qc, 
+    const Eigen::VectorXd& s_star,
+    std::vector<GRBVar>& tempVars,
+    std::vector<GRBConstr>& tempConstr,
+    std::vector<GRBQConstr>& tempQConstr
+);
+void applyEpigraphConstraint(
+    GRBModel& model, 
+    const QuadraticObject& qc, 
+    const Eigen::VectorXd& s_star, 
+    GRBVar& z_var, 
+    int objSense,
+    std::vector<GRBVar>& tempVars,
+    std::vector<GRBConstr>& tempConstr,
+    std::vector<GRBQConstr>& tempQConstr
+);
+GRBModel getConvexModel(const GRBModel& model, const std::vector<QuadraticObject>& processed, int numVars);
+IterationResult executeInnerIteration(
+    GRBModel& innerModel,
+    const std::vector<QuadraticObject>& processed, 
+    const QuadraticObject& qcObj, 
+    const Eigen::VectorXd& s_current, 
+    bool objIsNonConvex,
+    int objSense,
+    int numVars
+);
+#endif
