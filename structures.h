@@ -23,6 +23,7 @@ struct QuadraticObject{
     GRBQConstr qconstr;
     std::string name;
     bool isObjective = false;
+    char sense;
 
     // Datos originales de la restricción
     Eigen::MatrixXd Q;
@@ -124,6 +125,14 @@ class GurobiAnalyzer{
             // Corrección forma canónica
             double rhs = qc.get(GRB_DoubleAttr_QCRHS);
             data.c -= rhs; 
+
+            data.sense = qc.get(GRB_CharAttr_QCSense);
+            
+            if (data.sense == GRB_GREATER_EQUAL) {
+                data.Q *= -1.0;
+                data.b *= -1.0;
+                data.c *= -1.0;
+            }
 
             return data;       
         }
@@ -404,13 +413,24 @@ inline void auxModelBuilder(GRBModel& auxModel, GRBVar& nu){ // Se podría agreg
         std::unique_ptr<GRBQConstr[]> qConstrs{auxModel.getQConstrs()};
         for(int i{0}; i < numQConstrs; ++i){
             GRBQuadExpr qcexpr = auxModel.getQCRow(qConstrs[i]);
-            qcexpr.addTerm(1.0, nu);
             double qcRHS = qConstrs[i].get(GRB_DoubleAttr_QCRHS);
             std::string qcname = qConstrs[i].get(GRB_StringAttr_QCName);
 
+            char originalSense = qConstrs[i].get(GRB_CharAttr_QCSense);
+            
+            if (originalSense == GRB_LESS_EQUAL) {
+                qcexpr.addTerm(1.0, nu); // q(x) + nu <= RHS
+                auxModel.addQConstr(qcexpr <= qcRHS, qcname + "_auxMod");
+            }
+            else if (originalSense == GRB_GREATER_EQUAL) {
+                qcexpr.addTerm(-1.0, nu); // q(x) - nu >= RHS
+                auxModel.addQConstr(qcexpr >= qcRHS, qcname + "_auxMod");
+            }
+
             auxModel.remove(qConstrs[i]);
+            
             //auxModel.addQConstr(qcexpr - nu <= qcRHS, name + "_auxMod");
-            auxModel.addQConstr(qcexpr <= qcRHS, qcname + "_auxMod");
+            
         }
         
 
@@ -425,8 +445,21 @@ inline void auxModelBuilder(GRBModel& auxModel, GRBVar& nu){ // Se podría agreg
 }
 
 inline double EvaluateObj(const Eigen::VectorXd& incumbent, const QuadraticObject& qcObj){
-    // Obtenemos la matriz relevante para el cálculo de la función objetivo
-    return (incumbent.transpose() * qcObj.H * incumbent).value();
+    if (qcObj.H.size()>0) {
+        // Obtenemos la matriz relevante para el cálculo de la función objetivo
+        return (incumbent.transpose() * qcObj.H * incumbent).value();
+    } else {
+        int n = qcObj.Q.rows();
+        
+        // usamos las últimas n entradas del incumbente (ignoramos el 1)
+        Eigen::VectorXd s = incumbent.tail(n); 
+        
+        double quad_part = (s.transpose() * qcObj.Q * s).value();
+        double lin_part  = (qcObj.b.transpose() * s).value();
+        
+        return quad_part + lin_part + qcObj.c;
+    }
+
 }
 
 
