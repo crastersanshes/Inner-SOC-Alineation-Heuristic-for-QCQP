@@ -1,5 +1,7 @@
 #ifndef INNER_APPROX_H
 #define INNER_APPROX_H
+
+
 GRBModel getLinearRelaxation(GRBModel& og_model);
 GRBQuadExpr homogeneizedToGurobi(const Eigen::MatrixXd& H, GRBVar* vars);
 GRBLinExpr vectorToGurobi(const Eigen::VectorXd& H, GRBVar* vars);
@@ -27,8 +29,10 @@ IterationResult executeInnerIteration(
     const std::vector<QuadraticObject>& processed, 
     const QuadraticObject& qcObj, 
     const Eigen::VectorXd& s_current, 
-    bool objIsNonConvex,
-    int objSense,
-    int numVars
+    bool& objIsNonConvex,
+    int& objSense,
+    int& numVars,
+    double& z_current 
 );
+
 #endif

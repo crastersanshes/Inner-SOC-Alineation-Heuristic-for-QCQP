@@ -226,9 +226,10 @@ IterationResult executeInnerIteration(
     const std::vector<QuadraticObject>& processed, 
     const QuadraticObject& qcObj, 
     const Eigen::VectorXd& s_current, 
-    bool objIsNonConvex,
-    int objSense,
-    int numVars
+    bool& objIsNonConvex,
+    int& objSense,
+    int& numVars,
+    double& z_current 
 ) {
     IterationResult result;
 
@@ -248,7 +249,7 @@ IterationResult executeInnerIteration(
 
                 //inyectamos z_epigrah
                 double objVal_last_it {EvaluateObj(s_current, qcObj)};
-                z_epigraph.set(GRB_DoubleAttr_Start, objVal_last_it);
+                z_epigraph.set(GRB_DoubleAttr_Start, objVal_last_it); 
             }
         
         
@@ -288,6 +289,15 @@ IterationResult executeInnerIteration(
             result.s_iteration = s_current;
             result.objectiveValue = 1e30; // big M
         }
+
+        // Error relativo espacial (Norma L2) 
+        double norm_diff = (result.s_iteration - s_current).norm();
+        double norm_curr = s_current.norm();
+        result.s_error = norm_diff / std::max(1.0, norm_curr); 
+
+        // Error relativo en la función objetivo
+        double abs_diff_z = std::abs(result.objectiveValue - z_current); 
+        result.z_error = abs_diff_z / std::max(1.0, std::abs(z_current));
 
         // Rollback
         for (auto& qc : tempQConstrs) { innerModel.remove(qc); }

@@ -1,6 +1,8 @@
 # Archivo de registro, logs
 analisis.log
 *.log
+*.txt
+
 
 # Ejecutable compilado
 solver_app
@@ -8,3 +10,12 @@ solver_app
 # Archivos de debuggin
 debug_innerModel.lp
 *.lp
+
+# Notas en markdown
+*.md
+!CLAUDE.md
+
+# Carpetas 
+Notas/
+Instancias/
+.obsidian/

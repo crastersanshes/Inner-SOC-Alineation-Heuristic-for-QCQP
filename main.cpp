@@ -10,6 +10,7 @@
 #include "config.h"
 #include "structures.h"
 #include "inner_approx.h"
+#include "log.h"
 
 
 int main(int argc, char* argv[]) {
@@ -213,44 +214,43 @@ int main(int argc, char* argv[]) {
             std::cout << "\n[ Iteración k = " << k << " ]------------------------------------\n";
 
             // 1. Ejecutar el oráculo de optimización local (Construye, resuelve y destruye)
-            IterationResult result = executeInnerIteration(baseConvexModel, processed, qcObj, s_current, objIsNonConvex, objSense, numVars);
+            IterationResult result = executeInnerIteration(baseConvexModel, processed, qcObj, s_current, objIsNonConvex, objSense, numVars, z_current);
+
+            // Escribimos el log
+            log(lpFileName, k, result);
 
             // 2. Control de Estado del Solver
             if (result.solverStatus == GRB_INFEASIBLE) {
                 std::cout << "\n[!] El subproblema k=" << k << " resultó INFACTIBLE.\n";
                 std::cout << ">>> El corte ha seccionado completamente la región de búsqueda local.\n";
                 std::cout << ">>> (FASE 2: Aquí se implementará la perturbación / Backtracking).\n";
-                
+            
                 // Por ahora, abortamos el ciclo para permitir el análisis post-mortem
                 break; 
             }
             else if (result.solverStatus != GRB_OPTIMAL && result.solverStatus != GRB_SUBOPTIMAL) {
                 std::cerr << "\n[!] Falla numérica crítica. Status de Gurobi: " << result.solverStatus << '\n';
+                
                 break;
             }
 
             // 3. Cálculo de Métricas de Convergencia Rigurosas (Invariantes a la Escala)
-            
-            // Error relativo espacial (Norma L2)
-            double norm_diff = (result.s_iteration - s_current).norm();
-            double norm_curr = s_current.norm();
-            double rel_error_s = norm_diff / std::max(1.0, norm_curr); 
-            
-            // Error relativo en la función objetivo
-            double abs_diff_z = std::abs(result.objectiveValue - z_current);
-            double rel_error_z = abs_diff_z / std::max(1.0, std::abs(z_current));
+    
+            std::cout << "  > Valor Objetivo Local : " << result.objectiveValue << '\n'; // no cambia
+            std::cout << "  > Delta Espacial ||s|| : " << result.s_error << '\n'; // cambia
+            std::cout << "  > Delta Objetivo |z|   : " << result.z_error << '\n'; // cambia
 
-            std::cout << "  > Valor Objetivo Local : " << result.objectiveValue << '\n';
-            std::cout << "  > Delta Espacial ||s|| : " << rel_error_s << '\n';
-            std::cout << "  > Delta Objetivo |z|   : " << rel_error_z << '\n';
+
 
             // 4. Evaluación del Criterio de Parada
-            if (rel_error_s <= optConfig::TOL_CONV_S || rel_error_z <= optConfig::TOL_CONV_OBJ) {
+            if (result.s_error <= optConfig::TOL_CONV_S && result.z_error <= optConfig::TOL_CONV_OBJ) { // cambia
                 std::cout << "\n[+] CONVERGENCIA ALCANZADA en k=" << k << ".\n";
 
                 converged = true;
             }
 
+            
+            
             // 5. Actualización del Estado para la iteración k+1
             s_current = result.s_iteration;
             z_current = result.objectiveValue;

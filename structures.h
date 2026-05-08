@@ -43,10 +43,14 @@ struct QuadraticObject{
 /*
  Objeto para retornar el estado análitico de cada iteración 
  */
+
+ // AGREGAR METRICAS RESULTADO MÉTRICAS DE ERROR A ESTA STRUCT
 struct IterationResult {
     Eigen::VectorXd s_iteration;
     double objectiveValue;
     int solverStatus;
+    double z_error;
+    double s_error;
 };
 
 
