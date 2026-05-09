@@ -23,7 +23,17 @@ void applyEpigraphConstraint(
     std::vector<GRBConstr>& tempConstr,
     std::vector<GRBQConstr>& tempQConstr
 );
-GRBModel getConvexModel(const GRBModel& model, const std::vector<QuadraticObject>& processed, int numVars);
+GRBModel getConvexModel(
+    const GRBModel& model, 
+    const std::vector<QuadraticObject>& processed,
+    int numVars);
+
+Eigen::VectorXd computeSharedRef(
+    const std::vector<QuadraticObject>& processed,
+    const QuadraticObject& qcObj,
+    const Eigen::VectorXd& s_current
+);
+
 IterationResult executeInnerIteration(
     GRBModel& innerModel,
     const std::vector<QuadraticObject>& processed, 

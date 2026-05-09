@@ -201,10 +201,11 @@ int main(int argc, char* argv[]) {
         Eigen::VectorXd s_current = incumbent;
         double z_current = EvaluateObj(incumbent, qcObj);
         
-        const int MAX_ITER{50};
+        const int MAX_ITER{250};
         int k{0};
         bool converged = false;
 
+        
         std::cout << "\n========================================================\n";
         std::cout << "INICIANDO OPTIMIZACIÓN SECUENCIAL (INNER APPROXIMATION)\n";
         std::cout << "========================================================\n";
@@ -234,7 +235,7 @@ int main(int argc, char* argv[]) {
                 break;
             }
 
-            // 3. Cálculo de Métricas de Convergencia Rigurosas (Invariantes a la Escala)
+            // 3. Métricas de Convergencia Rigurosas (Invariantes a la Escala)
     
             std::cout << "  > Valor Objetivo Local : " << result.objectiveValue << '\n'; // no cambia
             std::cout << "  > Delta Espacial ||s|| : " << result.s_error << '\n'; // cambia
@@ -249,12 +250,17 @@ int main(int argc, char* argv[]) {
                 converged = true;
             }
 
-            
-            
-            // 5. Actualización del Estado para la iteración k+1
-            s_current = result.s_iteration;
-            z_current = result.objectiveValue;
-            ++k;
+             bool improved = (objSense == GRB_MINIMIZE)
+            ? (result.objectiveValue <= z_current)
+            : (result.objectiveValue >= z_current);
+
+            if (improved) {
+                s_current = result.s_iteration;
+                z_current = result.objectiveValue;
+            }
+
+            ++k;     
+
         }
 
         // Resumen post bucle 

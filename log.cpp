@@ -1,6 +1,8 @@
 #include <fstream>
 #include <iomanip>
 #include <filesystem>
+#include <ctime>
+#include <sstream>
 #include "gurobi_c++.h"
 #include <string>
 #include "structures.h"
@@ -18,7 +20,17 @@ std::string gurobiStatusToString(int status) { // helper para los enums de GRB_I
 
 void log(const std::string& lpFileName ,const int& iteration, const IterationResult& state){
     std::string instance = std::filesystem::path(lpFileName).stem().string();
-    std::string logname{"log_"+ instance + ".log"};
+
+    static const std::string timestamp = []() {
+        std::time_t t = std::time(nullptr);
+        std::tm* tm = std::localtime(&t);
+        std::ostringstream oss;
+        oss << std::put_time(tm, "%Y%m%d_%H%M%S");
+        return oss.str();
+    }();
+
+    std::filesystem::create_directories("LOGS");
+    std::string logname{"LOGS/log_" + instance + "_" + timestamp + ".log"};
     std::ofstream file(logname, std::ios::app);
     
     file << "[" << std::setw(3) << iteration << "]"
@@ -26,5 +38,6 @@ void log(const std::string& lpFileName ,const int& iteration, const IterationRes
         << "  OBJ=" << std::right << std::fixed << std::setprecision(6) << std::setw(14) << state.objectiveValue
         << "  Z_ERROR=" << std::right << std::fixed << std::setprecision(4) << std::setw(9) << state.z_error
         << "  S_ERROR=" << std::right << std::fixed << std::setprecision(4) << std::setw(9) << state.s_error //setprecision es persistente (hasta cambiarlo) setw NO
+        << "  ALIGNED= " << std::right << std::setw(6) << (state.aligned ? "SI" : "NO") 
         << '\n';    
 }

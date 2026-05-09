@@ -220,6 +220,93 @@ GRBModel getConvexModel(const GRBModel& model, const std::vector<QuadraticObject
     return innerModel;
 }
 
+// Definición función para computar s_ref
+Eigen::VectorXd computeSharedRef(
+    const std::vector<QuadraticObject>& processed,
+    const QuadraticObject& qcObj,
+    const Eigen::VectorXd& s_current
+ ) {
+    
+    // Calculo gradiente función objetivo evaludo en s^* (s_current)
+    int n = qcObj.Q.rows();
+    Eigen::VectorXd grad_obj(n+1);
+
+    if (qcObj.H.size() > 0) {
+        grad_obj = 2* qcObj.H * s_current;
+    } else {
+        Eigen::VectorXd x = s_current.tail(n);
+        grad_obj(0) = 2*qcObj.c + qcObj.b.transpose() * x;
+        grad_obj.tail(n) = 2*qcObj.Q * x + qcObj.b;
+    }
+
+    // Calculo funcion de costos para el subproblema de alineación compartido
+    Eigen::VectorXd cost_vector = Eigen::VectorXd::Zero(n+1);
+    for (const auto& qc: processed) {
+        Eigen::MatrixXd pinv = qc.H_pos.completeOrthogonalDecomposition().pseudoInverse();
+        cost_vector += qc.H_neg * pinv * grad_obj;
+    }
+
+    // Normalización 
+    double c_norm = cost_vector.norm();
+    if (c_norm < optConfig::TOL_ZERO) {
+        // Se podría agregar a los logs, que fallo alineación por norma
+        return s_current; // fallback 
+    } 
+    Eigen::VectorXd s_ref = cost_vector / c_norm;
+
+    // Checkeo de factibilidad  MI PRIMER LAMBDA XD 
+    auto isFeasible = [&](const Eigen::VectorXd& s_probe) -> bool {
+      for (const auto& qc : processed) {
+          /*double grad_norm = (s_current.transpose() * qc.H_neg * s_current).value();
+          if (grad_norm < optConfig::TOL_ZERO) {
+            return false;
+          } */
+          double C_i = std::sqrt((s_current.transpose() * qc.H_pos * s_current).value());
+
+          double lhs_denominator = (s_probe.transpose() * qc.H_neg * s_probe).value();
+          if (lhs_denominator < optConfig::TOL_ZERO) {
+            return false;
+          }
+          double lhs_numerator = (qc.H_neg * s_current).dot(s_probe);
+          double lhs = lhs_numerator / std::sqrt(lhs_denominator);
+          
+          if (lhs < C_i) return false;
+      }
+      return true;
+    };
+
+    // Checkeo caso base s_probe = s_ref
+    if (isFeasible(s_ref)) return s_ref;
+
+
+    // Interpolación El trade-off es que la bisección no garantiza el óptimo sobre la región factible, solo un punto factible con tanta alineación como sea posible en la dirección $s^{ref*}$. Para
+    // una primera implementación es suficiente.
+
+    double alpha_lo = 0.0;
+    double alpha_hi = 1.0;
+    Eigen::VectorXd s_probe = s_current;
+    const int MAX_BISECT = 20;
+
+    for (int i = 0; i < MAX_BISECT; ++i) {
+        double alpha_mid = (alpha_lo + alpha_hi) / 2.0;
+        Eigen::VectorXd candidate = alpha_mid * s_ref + (1.0 - alpha_mid) * s_current;
+
+        double norm_candidate = candidate.norm();
+        if (norm_candidate < optConfig::TOL_ZERO) break;
+        candidate /= norm_candidate;
+
+        if (isFeasible(candidate)) {
+            alpha_lo = alpha_mid;
+            s_probe  = candidate;
+        } else {
+            alpha_hi = alpha_mid;
+        }
+    }
+
+    return s_probe;
+ }
+
+
 
 IterationResult executeInnerIteration(
     GRBModel& innerModel,
@@ -252,11 +339,16 @@ IterationResult executeInnerIteration(
                 z_epigraph.set(GRB_DoubleAttr_Start, objVal_last_it); 
             }
         
+        // Aquí debería llamar a computeSharedRef para conseguir s_ref y luego inyectarlo en el bucle de applyInnerApproximation
+        Eigen::VectorXd s_probe = computeSharedRef(processed, qcObj, s_current);
         
+        bool aligned = (s_probe -s_current).norm() > optConfig::TOL_ZERO;
+        result.aligned = aligned;
         // Aplicamos cortes SOCP evaluados en s_current
         for (const auto& qc: processed) {
-            applyInnerApproximation(innerModel, qc, s_current, tempVars, tempConstrs, tempQConstrs);  
+            applyInnerApproximation(innerModel, qc, s_probe, tempVars, tempConstrs, tempQConstrs);  
         }
+        std::cout << "> Alineación activa: " << (aligned ? "Si": "No") << '\n';
 
         std::unique_ptr<GRBVar[]> inner_vars{innerModel.getVars()};
         // inyectamos s_current para warm_start (variables reales)
