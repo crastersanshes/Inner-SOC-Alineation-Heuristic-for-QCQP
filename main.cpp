@@ -201,10 +201,21 @@ int main(int argc, char* argv[]) {
         Eigen::VectorXd s_current = incumbent;
         double z_current = EvaluateObj(incumbent, qcObj);
         
+        // Almacenamiento mejores resultados
+        double z_best_true = z_current;
+        double z_best_inner = z_current;
+        Eigen::VectorXd s_best_true = s_current;
+        Eigen::VectorXd s_best_inner = s_current;
+        
+        
         const int MAX_ITER{250};
         int k{0};
         bool converged = false;
 
+        int stall_count = 0;
+        const int MAX_STALL = 5;
+
+        
         
         std::cout << "\n========================================================\n";
         std::cout << "INICIANDO OPTIMIZACIÓN SECUENCIAL (INNER APPROXIMATION)\n";
@@ -218,7 +229,7 @@ int main(int argc, char* argv[]) {
             IterationResult result = executeInnerIteration(baseConvexModel, processed, qcObj, s_current, objIsNonConvex, objSense, numVars, z_current);
 
             // Escribimos el log
-            log(lpFileName, k, result);
+            log(lpFileName, k, result, z_best_true);
 
             // 2. Control de Estado del Solver
             if (result.solverStatus == GRB_INFEASIBLE) {
@@ -237,27 +248,63 @@ int main(int argc, char* argv[]) {
 
             // 3. Métricas de Convergencia Rigurosas (Invariantes a la Escala)
     
-            std::cout << "  > Valor Objetivo Local : " << result.objectiveValue << '\n'; // no cambia
-            std::cout << "  > Delta Espacial ||s|| : " << result.s_error << '\n'; // cambia
-            std::cout << "  > Delta Objetivo |z|   : " << result.z_error << '\n'; // cambia
+            std::cout << "  > Estado Solver                    : " << gurobiStatusToString(result.solverStatus) << '\n'; 
+            std::cout << "  > Valor Objetivo Local             : " << result.objectiveValue << '\n'; 
+            std::cout << "  > Valor Objetivo Global (Factible) : " << z_best_true << '\n';
+            std::cout << "  > Valor Objetivo Inner             : " << z_best_inner << '\n';
+            std::cout << "  > Delta Espacial ||s||             : " << result.s_error << '\n'; 
+            std::cout << "  > Delta Objetivo |z| (Iteraciones) : " << result.z_error << '\n'; 
 
 
 
             // 4. Evaluación del Criterio de Parada
-            if (result.s_error <= optConfig::TOL_CONV_S && result.z_error <= optConfig::TOL_CONV_OBJ) { // cambia
+            if (result.s_error <= optConfig::TOL_CONV_S && result.z_error <= optConfig::TOL_CONV_OBJ) { 
                 std::cout << "\n[+] CONVERGENCIA ALCANZADA en k=" << k << ".\n";
 
                 converged = true;
             }
 
-             bool improved = (objSense == GRB_MINIMIZE)
-            ? (result.objectiveValue <= z_current)
-            : (result.objectiveValue >= z_current);
+            
+            
+            
+            bool improved = (objSense == GRB_MINIMIZE)
+                ? (result.objectiveValue <= z_current)
+                : (result.objectiveValue >= z_current);
 
             if (improved) {
                 s_current = result.s_iteration;
                 z_current = result.objectiveValue;
+                stall_count = 0;
+
+            } else {
+                stall_count++;
+                if (stall_count >= MAX_STALL) {
+                    std::cout << "  > [STALL] Forzando actualización tras " << MAX_STALL << " iteraciones sin mejora.\n";
+                    s_current = result.s_iteration;
+                    z_current = result.objectiveValue;
+                    stall_count = 0;
+                }
             }
+
+            bool is_best_inner = (objSense == GRB_MINIMIZE)
+                    ? (result.objectiveValue < z_best_inner)
+                    : (result.objectiveValue > z_best_inner);
+
+                if (is_best_inner) {
+                    z_best_inner = result.objectiveValue;
+                    s_best_inner = result.s_iteration;
+                }
+            
+            if (result.solverStatus == GRB_OPTIMAL) {
+                    double z_true = EvaluateObj(result.s_iteration, qcObj);
+                    bool is_best_true = (objSense == GRB_MINIMIZE)
+                        ? (z_true < z_best_true)
+                        : (z_true > z_best_true);
+                    if (is_best_true) {
+                        z_best_true = z_true;
+                        s_best_true = result.s_iteration;
+                    }
+                }
 
             ++k;     
 
@@ -270,7 +317,8 @@ int main(int argc, char* argv[]) {
         }
 
         std::cout << "\n=== Mejor Solución Encontrada ===\n";
-        std::cout << "Valor Objetivo Final: " << z_current << '\n';
+        std::cout << "Valor Objetivo Final (s_current): " << z_current << '\n';
+        std::cout << "Mejor Valor Encontrado (z_best_true):  " << z_best_true   << '\n';
 
     } catch (const GRBException& e) {
         std::cerr << "[Error Gurobi] Código: " << e.getErrorCode() << " - " << e.getMessage() << '\n';

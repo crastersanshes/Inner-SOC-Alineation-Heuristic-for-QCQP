@@ -40,7 +40,7 @@ GRBQuadExpr homogeneizedToGurobi(const Eigen::MatrixXd& H, GRBVar* vars){
 
             // si el coeficiente es prácticamente 0, se lo salta
             if (std::abs(coeff) < optConfig::TOL_ZERO) {continue;}
-            
+
             if (i==0 && j == 0) {expr += coeff;}
             else if (i==0) {expr += coeff * vars[j-1];}
             else if (j==0) {expr += coeff * vars[i-1];}
@@ -63,12 +63,12 @@ GRBLinExpr vectorToGurobi(const Eigen::VectorXd& vec, GRBVar* vars){
 }
 
 /*
- * Agrega una inner approximation al modelo tomando la solución homogeneizada s_star y 
+ * Agrega una inner approximation al modelo tomando la solución homogeneizada s_star y
  *
  */
 void applyInnerApproximation(
-    GRBModel& model, 
-    const QuadraticObject& qc, 
+    GRBModel& model,
+    const QuadraticObject& qc,
     const Eigen::VectorXd& s_star,
     std::vector<GRBVar>& tempVars,
     std::vector<GRBConstr>& tempConstr,
@@ -79,7 +79,7 @@ void applyInnerApproximation(
     try {
         // computamos el gradiente
         Eigen::VectorXd grad = freeSetGenerator::computeGradient(qc.H_neg, s_star);
-        
+
 
         // GRBQuadExpr lhs_convex = homogeneizedToGurobi(qc.H_pos, vars);
         GRBLinExpr lin_expr = vectorToGurobi(grad, vars.get());
@@ -89,11 +89,11 @@ void applyInnerApproximation(
         // se define como L>=0 ya que es la base del cono
         GRBVar L = model.addVar(0.0, GRB_INFINITY, 0.0, GRB_CONTINUOUS, L_name);
         tempVars.push_back(L);
-        
+
         GRBConstr l_def = model.addConstr(L==lin_expr, "L_def_"+ qc.name);
         tempConstr.push_back(l_def);
 
-        // Empezamos a construir el LHS 
+        // Empezamos a construir el LHS
         GRBQuadExpr lhs_convex = 0;
         int num_rows = qc.M_pos.rows();
         int num_vars = qc.M_pos.cols()-1;
@@ -102,7 +102,7 @@ void applyInnerApproximation(
             // Si la fila es muy cercana a 0, la saltamos
             if (qc.M_pos.row(k).cwiseAbs().maxCoeff()< optConfig::TOL_ZERO) {continue;}
 
-            // Agregamos la variable 
+            // Agregamos la variable
             std::string X_name = "X_" + qc.name + "_" + std::to_string(k);
             GRBVar X_k = model.addVar(-GRB_INFINITY, GRB_INFINITY,0.0, GRB_CONTINUOUS, X_name);
             tempVars.push_back(X_k);
@@ -126,13 +126,13 @@ void applyInnerApproximation(
     } catch (const std::exception& e) {
         std::cerr << "Error generando restricción SOCP: " << e.what() << "\n";
     }
-} 
+}
 
 void applyEpigraphConstraint(
-    GRBModel& model, 
-    const QuadraticObject& qc, 
-    const Eigen::VectorXd& s_star, 
-    GRBVar& z_var, 
+    GRBModel& model,
+    const QuadraticObject& qc,
+    const Eigen::VectorXd& s_star,
+    GRBVar& z_var,
     int objSense,
     std::vector<GRBVar>& tempVars,
     std::vector<GRBConstr>& tempConstr,
@@ -144,13 +144,13 @@ void applyEpigraphConstraint(
     int num_vars = qc.M_pos.cols()-1;
 
     try {
-        // Agregamos las restricciones 
+        // Agregamos las restricciones
         GRBQuadExpr lhs_convex = 0;
         for (int k{0}; k < num_rows; ++k) {
             // Si la fila es muy cercana a 0, la saltamos
             if (qc.M_pos.row(k).cwiseAbs().maxCoeff()<optConfig::TOL_ZERO) {continue;}
 
-            // Agregamos la variable 
+            // Agregamos la variable
             std::string X_name = "X_" + qc.name + "_" + std::to_string(k);
             GRBVar X_k = model.addVar(-GRB_INFINITY, GRB_INFINITY,0.0, GRB_CONTINUOUS, X_name);
             tempVars.push_back(X_k);
@@ -178,7 +178,7 @@ void applyEpigraphConstraint(
 
         double scalar_const = (s_star.transpose() * qc.H_neg * s_star).value();
         lhs_taylor+=scalar_const;
-        
+
         if (objSense == GRB_MINIMIZE) {
             lhs_taylor -= z_var;
         } else {
@@ -193,7 +193,7 @@ void applyEpigraphConstraint(
     }catch (const std::exception& e) {
         std::cerr << "Error generando restricción epígrafe: " << e.what() << "\n";
     }
-} 
+}
 
 GRBModel getConvexModel(const GRBModel& model, const std::vector<QuadraticObject>& processed, int numVars){
     GRBModel innerModel = GRBModel(model);
@@ -213,7 +213,7 @@ GRBModel getConvexModel(const GRBModel& model, const std::vector<QuadraticObject
             innerModel.remove(cloned_QConstrs[qc.id]);
         } catch (const GRBException& e) {
             std::cerr << "Error borrando " << qc.name << ": " << e.getMessage() << '\n';
-        } 
+        }
     }
 
     innerModel.update();
@@ -226,7 +226,7 @@ Eigen::VectorXd computeSharedRef(
     const QuadraticObject& qcObj,
     const Eigen::VectorXd& s_current
  ) {
-    
+
     // Calculo gradiente función objetivo evaludo en s^* (s_current)
     int n = qcObj.Q.rows();
     Eigen::VectorXd grad_obj(n+1);
@@ -242,37 +242,35 @@ Eigen::VectorXd computeSharedRef(
     // Calculo funcion de costos para el subproblema de alineación compartido
     Eigen::VectorXd cost_vector = Eigen::VectorXd::Zero(n+1);
     for (const auto& qc: processed) {
-        Eigen::MatrixXd pinv = qc.H_pos.completeOrthogonalDecomposition().pseudoInverse();
-        cost_vector += qc.H_neg * pinv * grad_obj;
+        // Eigen::MatrixXd pinv = qc.H_pos.completeOrthogonalDecomposition().pseudoInverse();
+        cost_vector += qc.H_neg * grad_obj;
     }
 
-    // Normalización 
+    // Normalización
     double c_norm = cost_vector.norm();
     if (c_norm < optConfig::TOL_ZERO) {
         // Se podría agregar a los logs, que fallo alineación por norma
-        return s_current; // fallback 
-    } 
+        return s_current; // fallback
+    }
     Eigen::VectorXd s_ref = cost_vector / c_norm;
 
-    // Checkeo de factibilidad  MI PRIMER LAMBDA XD 
+    // Checkeo de factibilidad  MI PRIMER LAMBDA XD
     auto isFeasible = [&](const Eigen::VectorXd& s_probe) -> bool {
       for (const auto& qc : processed) {
-          /*double grad_norm = (s_current.transpose() * qc.H_neg * s_current).value();
-          if (grad_norm < optConfig::TOL_ZERO) {
-            return false;
-          } */
-          double C_i = std::sqrt((s_current.transpose() * qc.H_pos * s_current).value());
+            double s_H_neg = (s_current.transpose() * qc.H_neg * s_current).value();
+            double s_H_pos = (s_current.transpose() * qc.H_pos * s_current).value();
 
-          double lhs_denominator = (s_probe.transpose() * qc.H_neg * s_probe).value();
-          if (lhs_denominator < optConfig::TOL_ZERO) {
-            return false;
-          }
-          double lhs_numerator = (qc.H_neg * s_current).dot(s_probe);
-          double lhs = lhs_numerator / std::sqrt(lhs_denominator);
-          
-          if (lhs < C_i) return false;
-      }
-      return true;
+            // s_current viola la restricción original → omitir chequeo para esta
+            if (s_H_pos > s_H_neg + optConfig::TOL_FEASIBILITY) continue;
+
+            double C_i = std::sqrt(s_H_pos);
+            double lhs_denominator = (s_probe.transpose() * qc.H_neg * s_probe).value();
+            if (lhs_denominator < optConfig::TOL_ZERO) return false;
+            double lhs_numerator = (qc.H_neg * s_current).dot(s_probe);
+            double lhs = lhs_numerator / std::sqrt(lhs_denominator);
+            if (lhs < C_i) return false;
+        }
+        return true;
     };
 
     // Checkeo caso base s_probe = s_ref
@@ -310,13 +308,13 @@ Eigen::VectorXd computeSharedRef(
 
 IterationResult executeInnerIteration(
     GRBModel& innerModel,
-    const std::vector<QuadraticObject>& processed, 
-    const QuadraticObject& qcObj, 
-    const Eigen::VectorXd& s_current, 
+    const std::vector<QuadraticObject>& processed,
+    const QuadraticObject& qcObj,
+    const Eigen::VectorXd& s_current,
     bool& objIsNonConvex,
     int& objSense,
     int& numVars,
-    double& z_current 
+    double& z_current
 ) {
     IterationResult result;
 
@@ -330,32 +328,32 @@ IterationResult executeInnerIteration(
         if (objIsNonConvex) {
                 z_epigraph = innerModel.addVar(-GRB_INFINITY, GRB_INFINITY, 0.0, GRB_CONTINUOUS, "z");
                 tempVars.push_back(z_epigraph);
-                
+
                 innerModel.setObjective(GRBLinExpr(z_epigraph), objSense);
                 applyEpigraphConstraint(innerModel, qcObj, s_current, z_epigraph, objSense, tempVars, tempConstrs, tempQConstrs);
 
                 //inyectamos z_epigrah
                 double objVal_last_it {EvaluateObj(s_current, qcObj)};
-                z_epigraph.set(GRB_DoubleAttr_Start, objVal_last_it); 
+                z_epigraph.set(GRB_DoubleAttr_Start, objVal_last_it);
             }
-        
+
         // Aquí debería llamar a computeSharedRef para conseguir s_ref y luego inyectarlo en el bucle de applyInnerApproximation
         Eigen::VectorXd s_probe = computeSharedRef(processed, qcObj, s_current);
-        
+
         bool aligned = (s_probe -s_current).norm() > optConfig::TOL_ZERO;
         result.aligned = aligned;
         // Aplicamos cortes SOCP evaluados en s_current
         for (const auto& qc: processed) {
-            applyInnerApproximation(innerModel, qc, s_probe, tempVars, tempConstrs, tempQConstrs);  
+            applyInnerApproximation(innerModel, qc, s_probe, tempVars, tempConstrs, tempQConstrs);
         }
-        std::cout << "> Alineación activa: " << (aligned ? "Si": "No") << '\n';
+        std::cout << "  > [!] Alineación activa: " << (aligned ? "Si": "No") << '\n';
 
         std::unique_ptr<GRBVar[]> inner_vars{innerModel.getVars()};
         // inyectamos s_current para warm_start (variables reales)
         for (int j = 0; j < numVars; ++j) {
                 inner_vars[j].set(GRB_DoubleAttr_Start, s_current(j+1));
         }
-        
+
         innerModel.set(GRB_IntParam_NonConvex, 0);
         innerModel.set(GRB_IntParam_OutputFlag, 0);
         innerModel.update();
@@ -367,11 +365,11 @@ IterationResult executeInnerIteration(
         if (result.solverStatus == GRB_OPTIMAL || result.solverStatus == GRB_SUBOPTIMAL) {
             // Extraer el valor objetivo alcanzado
             result.objectiveValue = innerModel.get(GRB_DoubleAttr_ObjVal);
-            
+
             // Reconstruir el vector Eigen s_{k+1}^*
             result.s_iteration = Eigen::VectorXd::Zero(numVars + 1);
             result.s_iteration(0) = 1.0; // La componente de homogeneización (t=1)
-            
+
             for (int j = 0; j < numVars; ++j) {
                 result.s_iteration(j+1) = inner_vars[j].get(GRB_DoubleAttr_X);
             }
@@ -382,20 +380,20 @@ IterationResult executeInnerIteration(
             result.objectiveValue = 1e30; // big M
         }
 
-        // Error relativo espacial (Norma L2) 
+        // Error relativo espacial (Norma L2)
         double norm_diff = (result.s_iteration - s_current).norm();
         double norm_curr = s_current.norm();
-        result.s_error = norm_diff / std::max(1.0, norm_curr); 
+        result.s_error = norm_diff / std::max(1.0, norm_curr);
 
         // Error relativo en la función objetivo
-        double abs_diff_z = std::abs(result.objectiveValue - z_current); 
+        double abs_diff_z = std::abs(result.objectiveValue - z_current);
         result.z_error = abs_diff_z / std::max(1.0, std::abs(z_current));
 
         // Rollback
         for (auto& qc : tempQConstrs) { innerModel.remove(qc); }
         for (auto& c : tempConstrs)   { innerModel.remove(c); }
         for (auto& v : tempVars)      { innerModel.remove(v); }
-        
+
 
         if (objIsNonConvex) {
             innerModel.setObjective(originalObjective, objSense);
@@ -406,7 +404,7 @@ IterationResult executeInnerIteration(
 
     } catch (const GRBException& e) {
         std::cerr << "[-] Error interno de Gurobi en Iteración: " << e.getMessage() << "\n";
-        result.solverStatus = -1; 
+        result.solverStatus = -1;
     } catch (const std::exception& e) {
         std::cerr << "[-] Error de C++ en Iteración: " << e.what() << "\n";
         result.solverStatus = -1;
