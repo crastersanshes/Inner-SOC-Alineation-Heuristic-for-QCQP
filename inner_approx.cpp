@@ -337,11 +337,7 @@ IterationResult executeInnerIteration(
                 z_epigraph.set(GRB_DoubleAttr_Start, objVal_last_it);
             }
 
-        // Aquí debería llamar a computeSharedRef para conseguir s_ref y luego inyectarlo en el bucle de applyInnerApproximation
-        Eigen::VectorXd s_probe = computeSharedRef(processed, qcObj, s_current);
-
-        bool aligned = (s_probe -s_current).norm() > optConfig::TOL_ZERO;
-        result.aligned = aligned;
+                
         // Aplicamos cortes SOCP evaluados en s_current
         for (const auto& qc: processed) {
             applyInnerApproximation(innerModel, qc, s_probe, tempVars, tempConstrs, tempQConstrs);
