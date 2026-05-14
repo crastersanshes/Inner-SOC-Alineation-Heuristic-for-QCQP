@@ -37,11 +37,11 @@ struct QuadraticObject{
 
     // Matriz de transformación para forma SOC canónica
     Eigen::MatrixXd M_pos;
-    
+    Eigen::MatrixXd P_neg;          // Para la computar P_{ran(H_i^-)} de forma eficiente
 };
 
 /*
- Objeto para retornar el estado análitico de cada iteración 
+ Objeto para retornar el estado análitico de cada iteración
  */
 struct IterationResult {
     Eigen::VectorXd s_iteration;
@@ -66,12 +66,12 @@ class GurobiAnalyzer{
 
             // Extracción Matriz Q
             for (unsigned int k{0}; k < expr.size(); ++k) // usamos unsigned por tipo de .size(), size() solo considera variables cuadráticas
-                { 
+                {
                 double coeff = expr.getCoeff(k);
                 GRBVar v1 = expr.getVar1(k);
                 GRBVar v2 = expr.getVar2(k); // al ser expresiones cuadráticas, cada monomio tiene a lo mas 2 variables
 
-                // Obtener índices mapeados a la matriz (0 ... n-1) 
+                // Obtener índices mapeados a la matriz (0 ... n-1)
                 int i = v1.index();
                 int j = v2.index();
 
@@ -88,7 +88,7 @@ class GurobiAnalyzer{
                     data.Q(j, i) += coeff / 2.0;
                 }
             }
-            
+
             // Extracción vector b
             GRBLinExpr lin_expr = expr.getLinExpr();
             for (unsigned int k{0}; k< lin_expr.size(); ++k){
@@ -114,30 +114,30 @@ class GurobiAnalyzer{
             data.id = index_id;
 
             int numVars = model.get(GRB_IntAttr_NumVars);
-            try { 
+            try {
                 data.name = qc.get(GRB_StringAttr_QCName);
                 if (data.name.empty() || data.name == "Sin Nombre") {
                     data.name = "Auto_QC_" + std::to_string(index_id);
-                }} 
+                }}
             catch (...) {
                  data.name = "Auto_QC_" + std::to_string(index_id);}
-        
+
             GRBQuadExpr expr = model.getQCRow(qc);
             extractPolynomial(expr, numVars, data);
-            
+
             // Corrección forma canónica
             double rhs = qc.get(GRB_DoubleAttr_QCRHS);
-            data.c -= rhs; 
+            data.c -= rhs;
 
             data.sense = qc.get(GRB_CharAttr_QCSense);
-            
+
             if (data.sense == GRB_GREATER_EQUAL) {
                 data.Q *= -1.0;
                 data.b *= -1.0;
                 data.c *= -1.0;
             }
 
-            return data;       
+            return data;
         }
 
         //función sobrecargada para extracción de expresión en función objetivo
@@ -165,14 +165,14 @@ class GurobiAnalyzer{
                 int n_new = n + 1;
 
                 // Creamos la matriz nueva de n+1xn+1
-                Eigen::MatrixXd H = Eigen::MatrixXd::Zero(n_new, n_new); 
+                Eigen::MatrixXd H = Eigen::MatrixXd::Zero(n_new, n_new);
 
                 // Insertamos c en la posición (0,0)
                 H(0,0) = obj.c;
 
                 // Insertamos b/2 en lo que resta de primera fila y columna
                 H.block(0,1,1,n) = obj.b.transpose() / 2.0; // INSERTAMOS EN FILA
-                H.block(1,0,n,1) = obj.b / 2.0; // INSERTAMOS EN COLUMNA 
+                H.block(1,0,n,1) = obj.b / 2.0; // INSERTAMOS EN COLUMNA
 
                 // Insertamos Q en la matriz restante.
                 H.block(1,1,n,n) = obj.Q;
@@ -180,7 +180,7 @@ class GurobiAnalyzer{
                 return H;
             } catch (const std::exception& e) {
                 std::string mensaje_error = "Error critico en matriz extendida. Causa original: ";
-                mensaje_error += e.what(); 
+                mensaje_error += e.what();
                 throw std::runtime_error(mensaje_error);
             }
         }
@@ -196,8 +196,8 @@ class freeSetGenerator {
 
             // Tolerancia restrictiva, para encontrar división por 0
             if (inner_prod < optConfig::TOL_FEASIBILITY) throw std::runtime_error("El punto s_star no activa la parte negativa");
-        
-            double denominator = std::sqrt(inner_prod);            
+
+            double denominator = std::sqrt(inner_prod);
             return numerator / denominator;
         }
 
@@ -206,7 +206,7 @@ class freeSetGenerator {
         static bool CheckConstraintSatisfaction(const QuadraticObject& qc,const Eigen::VectorXd& s_star, const Eigen::VectorXd& s){
             try {
                 Eigen::VectorXd grad = computeGradient(qc.H_neg, s_star);
-                
+
                 // RHS, grad f(s*)^T * s
                 double linear_val = grad.dot(s);
                 double linear_squared = linear_val*linear_val;
@@ -219,7 +219,7 @@ class freeSetGenerator {
 
                 // LHS s^t * H_pos * s
                 double convex_val = (s.transpose()* qc.H_pos * s).value();
-                
+
                 // slack entre LHS y RHS
                 double slack = linear_squared - convex_val;
 
@@ -242,23 +242,23 @@ class freeSetGenerator {
 class constraintProcessing{
     public:
         static void procesarQuadraticFO(GRBModel& model, QuadraticObject& qcObj, bool& isNonConvex){
-            try{    
+            try{
                 qcObj = GurobiAnalyzer::extractParameters(model);
                 Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> es_obj(qcObj.Q);
 
                 if (es_obj.info()== Eigen::Success){
                     Eigen::VectorXd obj_lambdas = es_obj.eigenvalues();
                     double minLambda = obj_lambdas.minCoeff();
-                    
+
                     std::cout << "Nombre: " << qcObj.name << '\n';
-                    
+
                     // std::cout << "Espectro (Eigenvalues): " << obj_lambdas.transpose() << '\n';
                     std::cout << "Valor Propio Mínimo: " << minLambda << '\n';
 
                     if (minLambda <= -optConfig::TOL_EIGENVALUE){
                         std::cout << "-> Estado: expresión de f.o NO CONVEXA" << '\n';
                         std::cout << "Registrando para aplicar truco del epígrafe\n";
-                        
+
                         qcObj.isObjective = true; // marcamos el objeto
                         isNonConvex = true;
 
@@ -268,20 +268,20 @@ class constraintProcessing{
                         if (H_es.info() == Eigen::Success) {
                             Eigen::VectorXd H_lambdas = H_es.eigenvalues();
                             Eigen::MatrixXd P = H_es.eigenvectors();
-                            
-                        
+
+
 
                             // Separación espectral
                             qcObj.H_pos = P * H_lambdas.cwiseMax(0.0).asDiagonal() * P.transpose();
                             qcObj.H_neg = P * (-H_lambdas).cwiseMax(0.0).asDiagonal() * P.transpose();
-                            
+
                             qcObj.M_pos = H_lambdas.cwiseMax(0.0).cwiseSqrt().asDiagonal() * P.transpose();
                             qcObj.M_pos = (qcObj.M_pos.array().abs() > optConfig::TOL_SPECTRAL_SQRT).select(qcObj.M_pos, 0.0);
 
                             // Guardamos en el vector para procesarlo después
                             //processed.push_back(std::move(qcObj));
-                            
-                            
+
+
                         } else {
                             throw std::runtime_error("Falló diagonalización de H para f.o");
                         }
@@ -304,29 +304,20 @@ class constraintProcessing{
         static void procesarQuadraticConstraints(GRBModel& model,GRBQConstr& qc , const int id, std::vector<QuadraticObject>& processed) {
                 try{
                     QuadraticObject inst_qc = GurobiAnalyzer::extractParameters(model, qc, id);
-                    
+
                     // Asignamos una handler para la restricción original en el objeto
                     inst_qc.qconstr = qc;
 
                     std::string originalName = qc.get(GRB_StringAttr_QCName);
-                    if (originalName.empty()) { 
+                    if (originalName.empty()) {
                         qc.set(GRB_StringAttr_QCName, inst_qc.name);
                     }
 
                     std::cout << "\n[Restricción ID " << id << ": " << inst_qc.name << "]" << '\n';
 
-                    
-                    // Visualización acotada, solo si numVars menor o igual a 10
-                    /*if (numVars <= 10) {
-                        std::cout << "Matriz Q:\n" << inst_qc.Q << '\n';
-                    } else {
-                        std::cout << "Matriz Q extraída (" << numVars << "x" << numVars << ")" << '\n';
-                    }
-                    */
-
                     // Diagonalización, usamos SelfAdjointEigenSolver ya que Q es simétrica
                     Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> eigensolver(inst_qc.Q);
-                    
+
                     if (eigensolver.info() != Eigen::Success) {
                         std::cout << "Error: Falló la diagonalización." << '\n';
                         return;
@@ -349,18 +340,18 @@ class constraintProcessing{
                         // std::cout << "  Candidata para generar cortes de intersección\n";
                     }
 
-                    
 
 
-                    // std::cout << "Realizando homogeneización, diagonalización y separación espectral.\n";                
-                    
+
+                    // std::cout << "Realizando homogeneización, diagonalización y separación espectral.\n";
+
                     // Homogeneización
                     inst_qc.H = GurobiAnalyzer::ExtendedMatrix_Builder(inst_qc);
 
-                    
-                    // Diagonalización 
+
+                    // Diagonalización
                     Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> H_eigensolver(inst_qc.H);
-                    
+
                     if (H_eigensolver.info() != Eigen::Success) {
                         throw std::runtime_error("Falló la diagonalización de la matriz homogeneizada.");
                     }
@@ -381,6 +372,19 @@ class constraintProcessing{
 
                     inst_qc.M_pos = v_pos.cwiseSqrt().asDiagonal() * P.transpose();
                     inst_qc.M_pos = (inst_qc.M_pos.array().abs() > optConfig::TOL_SPECTRAL_SQRT).select(inst_qc.M_pos, 0.0);
+                    // Construcción de P_neg
+                    int numVars = inst_qc.Q.rows();
+
+
+                    int r = (H_lambdas.array() < -optConfig::TOL_EIGENVALUE).count();
+                    inst_qc.P_neg = Eigen::MatrixXd(numVars + 1, r);
+                    int k = 0;
+                    for (int j = 0; j < numVars + 1; ++j) {
+                        if (H_lambdas(j) < -optConfig::TOL_EIGENVALUE) {
+                            inst_qc.P_neg.col(k++) = P.col(j);
+                        }
+                    }
+
 
                     processed.push_back(std::move(inst_qc));
                     // Por el continue, si llegamos hasta aqui, la restricción es no convexa
@@ -392,7 +396,7 @@ class constraintProcessing{
                         std::cerr << ">>> Saltando a la siguiente restricción..." << '\n';
                     }
             }
-        
+
 };
 
 
@@ -409,10 +413,10 @@ inline void auxModelBuilder(GRBModel& auxModel, GRBVar& nu){ // Se podría agreg
             if (vars[i].get(GRB_CharAttr_VType)!=GRB_CONTINUOUS){
                 vars[i].set(GRB_CharAttr_VType, GRB_CONTINUOUS);
             }
-        } 
+        }
 
         // Modificamos restricciones cuadráticas
-        // ASUMIMOS QUE EL SENSE DE LA RESTRICCIÓN ES GRB_LESS_EQUAL 
+        // ASUMIMOS QUE EL SENSE DE LA RESTRICCIÓN ES GRB_LESS_EQUAL
         std::unique_ptr<GRBQConstr[]> qConstrs{auxModel.getQConstrs()};
         for(int i{0}; i < numQConstrs; ++i){
             GRBQuadExpr qcexpr = auxModel.getQCRow(qConstrs[i]);
@@ -420,7 +424,7 @@ inline void auxModelBuilder(GRBModel& auxModel, GRBVar& nu){ // Se podría agreg
             std::string qcname = qConstrs[i].get(GRB_StringAttr_QCName);
 
             char originalSense = qConstrs[i].get(GRB_CharAttr_QCSense);
-            
+
             if (originalSense == GRB_LESS_EQUAL) {
                 qcexpr.addTerm(1.0, nu); // q(x) + nu <= RHS
                 auxModel.addQConstr(qcexpr <= qcRHS, qcname + "_auxMod");
@@ -431,11 +435,11 @@ inline void auxModelBuilder(GRBModel& auxModel, GRBVar& nu){ // Se podría agreg
             }
 
             auxModel.remove(qConstrs[i]);
-            
+
             //auxModel.addQConstr(qcexpr - nu <= qcRHS, name + "_auxMod");
-            
+
         }
-        
+
 
         // Modificamos función objetivo
         auxModel.setObjective(GRBLinExpr(nu), GRB_MAXIMIZE);
@@ -453,17 +457,17 @@ inline double EvaluateObj(const Eigen::VectorXd& incumbent, const QuadraticObjec
         return (incumbent.transpose() * qcObj.H * incumbent).value();
     } else {
         int n = qcObj.Q.rows();
-        
+
         // usamos las últimas n entradas del incumbente (ignoramos el 1)
-        Eigen::VectorXd s = incumbent.tail(n); 
-        
+        Eigen::VectorXd s = incumbent.tail(n);
+
         double quad_part = (s.transpose() * qcObj.Q * s).value();
         double lin_part  = (qcObj.b.transpose() * s).value();
-        
+
         return quad_part + lin_part + qcObj.c;
     }
 
 }
 
 
-#endif 
+#endif

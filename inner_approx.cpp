@@ -220,6 +220,76 @@ GRBModel getConvexModel(const GRBModel& model, const std::vector<QuadraticObject
     return innerModel;
 }
 
+Eigen::VectorXd computeIndividualRef(
+    const QuadraticObject& qc,
+    const QuadraticObject& qcObj,
+    const Eigen::VectorXd& s_current
+){
+   // Calculo gradiente función objetivo evaludo en s^* (s_current)
+    int n = qcObj.Q.rows();
+    Eigen::VectorXd grad_obj(n+1);
+
+    if (qcObj.H.size() > 0) {
+        grad_obj = 2* qcObj.H * s_current;
+    } else {
+        Eigen::VectorXd x = s_current.tail(n);
+        grad_obj(0) = 2*qcObj.c + qcObj.b.transpose() * x;
+        grad_obj.tail(n) = 2*qcObj.Q * x + qcObj.b;
+    }
+
+    // s_ref_i* ∝ P_{ran(H_neg_i)} · grad_obj = H_neg_i† · (H_neg_i · grad_obj)
+    Eigen::VectorXd s_ref_raw = qc.P_neg * (qc.P_neg.transpose() * grad_obj);
+
+    // Normalización ||s^ref|| = 1
+    double c_norm = s_ref_raw.norm();
+    if (c_norm < optConfig::TOL_ZERO) {
+        return s_current;  // fallback: no hay dirección útil
+    }
+    Eigen::VectorXd s_ref = s_ref_raw / c_norm;
+
+    double s_H_neg = (s_current.transpose() * qc.H_neg * s_current).value();
+    double s_H_pos = (s_current.transpose() * qc.H_pos * s_current).value();
+
+    double C_i = std::sqrt(s_H_pos);
+    Eigen::VectorXd H_neg_evaluated = qc.H_neg * s_current;
+    // Checkeo de factibilidad  MI PRIMER LAMBDA XD
+    auto isFeasible = [&](const Eigen::VectorXd& s_probe) -> bool {
+        // s_current viola la restricción original → omitir chequeo para esta
+        if (s_H_pos > s_H_neg + optConfig::TOL_FEASIBILITY) return true;
+                double lhs_numerator = (H_neg_evaluated).dot(s_probe);
+        if (lhs_numerator < C_i)
+            return false;
+        return true;
+    };
+
+    // Checkeo caso base s_probe = s_ref
+    if (isFeasible(s_ref)) return s_ref;
+
+    // Aplicación Bisección para asegurar factiblidad
+    double alpha_lo = 0.0;
+    double alpha_hi = 1.0;
+    Eigen::VectorXd s_probe = s_current;
+    const int MAX_BISECT = 20;
+
+    for (int i = 0; i < MAX_BISECT; ++i) {
+        double alpha_mid = (alpha_lo + alpha_hi) / 2.0;
+        Eigen::VectorXd candidate = alpha_mid * s_ref + (1.0 - alpha_mid) * s_current;
+
+        double norm_candidate = candidate.norm();
+        if (norm_candidate < optConfig::TOL_ZERO) break;
+        candidate /= norm_candidate;
+
+        if (isFeasible(candidate)) {
+            alpha_lo = alpha_mid;
+            s_probe  = candidate;
+        } else {
+            alpha_hi = alpha_mid;
+        }
+    }
+
+    return s_probe;
+}
+
 // Definición función para computar s_ref
 Eigen::VectorXd computeSharedRef(
     const std::vector<QuadraticObject>& processed,
@@ -279,7 +349,6 @@ Eigen::VectorXd computeSharedRef(
 
     // Interpolación El trade-off es que la bisección no garantiza el óptimo sobre la región factible, solo un punto factible con tanta alineación como sea posible en la dirección $s^{ref*}$. Para
     // una primera implementación es suficiente.
-
     double alpha_lo = 0.0;
     double alpha_hi = 1.0;
     Eigen::VectorXd s_probe = s_current;
@@ -337,11 +406,16 @@ IterationResult executeInnerIteration(
                 z_epigraph.set(GRB_DoubleAttr_Start, objVal_last_it);
             }
 
-                
+        // Aquí verificar si se alineo almenos 1 s_ref
+        bool aligned = false;
+
         // Aplicamos cortes SOCP evaluados en s_current
         for (const auto& qc: processed) {
+            Eigen::VectorXd s_probe = computeIndividualRef(qc, qcObj, s_current);
+            aligned = aligned || (s_probe -s_current).norm() > optConfig::TOL_ZERO;
             applyInnerApproximation(innerModel, qc, s_probe, tempVars, tempConstrs, tempQConstrs);
         }
+        result.aligned= aligned;
         std::cout << "  > [!] Alineación activa: " << (aligned ? "Si": "No") << '\n';
 
         std::unique_ptr<GRBVar[]> inner_vars{innerModel.getVars()};

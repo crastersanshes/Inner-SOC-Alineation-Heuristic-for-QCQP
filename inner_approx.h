@@ -6,25 +6,25 @@ GRBModel getLinearRelaxation(GRBModel& og_model);
 GRBQuadExpr homogeneizedToGurobi(const Eigen::MatrixXd& H, GRBVar* vars);
 GRBLinExpr vectorToGurobi(const Eigen::VectorXd& H, GRBVar* vars);
 void applyInnerApproximation(
-    GRBModel& model, 
-    const QuadraticObject& qc, 
+    GRBModel& model,
+    const QuadraticObject& qc,
     const Eigen::VectorXd& s_star,
     std::vector<GRBVar>& tempVars,
     std::vector<GRBConstr>& tempConstr,
     std::vector<GRBQConstr>& tempQConstr
 );
 void applyEpigraphConstraint(
-    GRBModel& model, 
-    const QuadraticObject& qc, 
-    const Eigen::VectorXd& s_star, 
-    GRBVar& z_var, 
+    GRBModel& model,
+    const QuadraticObject& qc,
+    const Eigen::VectorXd& s_star,
+    GRBVar& z_var,
     int objSense,
     std::vector<GRBVar>& tempVars,
     std::vector<GRBConstr>& tempConstr,
     std::vector<GRBQConstr>& tempQConstr
 );
 GRBModel getConvexModel(
-    const GRBModel& model, 
+    const GRBModel& model,
     const std::vector<QuadraticObject>& processed,
     int numVars);
 
@@ -36,13 +36,17 @@ Eigen::VectorXd computeSharedRef(
 
 IterationResult executeInnerIteration(
     GRBModel& innerModel,
-    const std::vector<QuadraticObject>& processed, 
-    const QuadraticObject& qcObj, 
-    const Eigen::VectorXd& s_current, 
+    const std::vector<QuadraticObject>& processed,
+    const QuadraticObject& qcObj,
+    const Eigen::VectorXd& s_current,
     bool& objIsNonConvex,
     int& objSense,
     int& numVars,
-    double& z_current 
+    double& z_current
 );
-
+Eigen::VectorXd computeIndividualRef(
+    const QuadraticObject& qc,
+    const QuadraticObject& qcObj,
+    const Eigen::VectorXd& s_current
+);
 #endif
