@@ -252,12 +252,15 @@ Eigen::VectorXd computeIndividualRef(
 
     double C_i = std::sqrt(s_H_pos);
     Eigen::VectorXd H_neg_evaluated = qc.H_neg * s_current;
+
     // Checkeo de factibilidad  MI PRIMER LAMBDA XD
     auto isFeasible = [&](const Eigen::VectorXd& s_probe) -> bool {
         // s_current viola la restricción original → omitir chequeo para esta
         if (s_H_pos > s_H_neg + optConfig::TOL_FEASIBILITY) return true;
                 double lhs_numerator = (H_neg_evaluated).dot(s_probe);
-        if (lhs_numerator < C_i)
+        double lhs_denominator = std::sqrt((s_probe.transpose() * qc.H_neg * s_probe).value());
+        if (lhs_denominator < optConfig::TOL_ZERO) return false;
+        if (lhs_numerator/lhs_denominator < C_i)
             return false;
         return true;
     };
