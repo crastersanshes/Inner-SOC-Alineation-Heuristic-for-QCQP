@@ -5,11 +5,14 @@ analisis.log
 
 
 # Ejecutable compilado
-solver_app
+solver_app*
 
 # Archivos de debuggin
 debug_innerModel.lp
 *.lp
+
+# Archivo .h con headers <BRANCH_NAME>
+git_branch.h
 
 # Notas en markdown
 *.md
