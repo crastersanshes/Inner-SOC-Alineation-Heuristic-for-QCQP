@@ -16,16 +16,17 @@ namespace optConfig{
     // Tolerancia de Factibilidad Geométrica
     // Usada para comprobar holguras (slacks) y activación de variables interiores.
     constexpr double TOL_FEASIBILITY = 1e-6;
-    
-    // Tolerancia específica para la variable de centralidad nu en modelo auxiliar 
+
+    // Tolerancia específica para la variable de centralidad nu en modelo auxiliar
     constexpr double TOL_INTERIOR_POINT = 1e-4;
 
-    
-    constexpr double TOL_CONV_S = 1e-4;   // Tolerancia relativa espacial ||s_{k+1} - s_k|| / max(1, ||s_k||).
-    
-    constexpr  double TOL_CONV_OBJ = 1e-5;
-    
 
+    constexpr double TOL_CONV_S = 1e-4;   // Tolerancia relativa espacial ||s_{k+1} - s_k|| / max(1, ||s_k||).
+
+    constexpr  double TOL_CONV_OBJ = 1e-5;
+
+
+    constexpr double TOL_SREF = 0.9;
 }
 
 #endif

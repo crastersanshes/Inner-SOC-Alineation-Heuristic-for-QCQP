@@ -220,6 +220,21 @@ GRBModel getConvexModel(const GRBModel& model, const std::vector<QuadraticObject
     return innerModel;
 }
 
+// El objetivo de esta función es armar un verificador, para que el espacio generado por los conos individuales no sea tan restringido por las diferentes elecciones de s_ref
+bool SREFVerification(
+    const Eigen::VectorXd& s_current,
+    const Eigen::VectorXd& s_probe
+) {
+    double cos_theta_denominator = s_probe.norm()* s_current.norm();
+    if (cos_theta_denominator < optConfig::TOL_ZERO)
+        {return false;}
+    double cos_theta =  (s_probe.transpose()* s_current).value() / cos_theta_denominator;
+    if (cos_theta < optConfig::TOL_SREF)
+        {return true;}
+    return false;
+}
+
+// Función para computer el s_ref individual por restricción
 Eigen::VectorXd computeIndividualRef(
     const QuadraticObject& qc,
     const QuadraticObject& qcObj,
@@ -247,8 +262,9 @@ Eigen::VectorXd computeIndividualRef(
     }
     Eigen::VectorXd s_ref = s_ref_raw / c_norm;
 
-    double s_H_neg = (s_current.transpose() * qc.H_neg * s_current).value();
-    double s_H_pos = (s_current.transpose() * qc.H_pos * s_current).value();
+    // Envolvemos los calculos en std::max() por temas de precisión de punto flotante
+    double s_H_neg = std::max(0.0,(s_current.transpose() * qc.H_neg * s_current).value());
+    double s_H_pos = std::max(0.0,(s_current.transpose() * qc.H_pos * s_current).value());
 
     double C_i = std::sqrt(s_H_pos);
     Eigen::VectorXd H_neg_evaluated = qc.H_neg * s_current;
@@ -258,7 +274,7 @@ Eigen::VectorXd computeIndividualRef(
         // s_current viola la restricción original → omitir chequeo para esta
         if (s_H_pos > s_H_neg + optConfig::TOL_FEASIBILITY) return true;
                 double lhs_numerator = (H_neg_evaluated).dot(s_probe);
-        double lhs_denominator = std::sqrt((s_probe.transpose() * qc.H_neg * s_probe).value());
+        double lhs_denominator =std::sqrt(std::max(0.0,(s_probe.transpose() * qc.H_neg * s_probe).value()));
         if (lhs_denominator < optConfig::TOL_ZERO) return false;
         if (lhs_numerator/lhs_denominator < C_i)
             return false;
@@ -266,7 +282,7 @@ Eigen::VectorXd computeIndividualRef(
     };
 
     // Checkeo caso base s_probe = s_ref
-    if (isFeasible(s_ref)) return s_ref;
+    if (isFeasible(s_ref) && SREFVerification(s_current, s_ref)) return s_ref;
 
     // Aplicación Bisección para asegurar factiblidad
     double alpha_lo = 0.0;
@@ -290,7 +306,8 @@ Eigen::VectorXd computeIndividualRef(
         }
     }
 
-    return s_probe;
+    if (SREFVerification(s_current, s_probe)) return s_probe;
+    return s_current;
 }
 
 // Definición función para computar s_ref
@@ -330,8 +347,8 @@ Eigen::VectorXd computeSharedRef(
     // Checkeo de factibilidad  MI PRIMER LAMBDA XD
     auto isFeasible = [&](const Eigen::VectorXd& s_probe) -> bool {
       for (const auto& qc : processed) {
-            double s_H_neg = (s_current.transpose() * qc.H_neg * s_current).value();
-            double s_H_pos = (s_current.transpose() * qc.H_pos * s_current).value();
+            double s_H_neg = std::max(0.0, (s_current.transpose() * qc.H_neg * s_current).value());
+            double s_H_pos = std::max(0.0, (s_current.transpose() * qc.H_pos * s_current).value());
 
             // s_current viola la restricción original → omitir chequeo para esta
             if (s_H_pos > s_H_neg + optConfig::TOL_FEASIBILITY) continue;
@@ -411,7 +428,6 @@ IterationResult executeInnerIteration(
 
         // Aquí verificar si se alineo almenos 1 s_ref
         bool aligned = false;
-
         // Aplicamos cortes SOCP evaluados en s_current
         for (const auto& qc: processed) {
             Eigen::VectorXd s_probe = computeIndividualRef(qc, qcObj, s_current);
