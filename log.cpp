@@ -33,7 +33,7 @@ void log(const std::string& lpFileName ,const int& iteration, const IterationRes
     }();
 
     std::filesystem::create_directories("LOGS");
-    std::string logname{"LOGS/log_" + instance + "_" + GIT_BRANCH + timestamp + ".log"};
+    std::string logname{"LOGS/" + instance + "_" + GIT_BRANCH + timestamp + ".log"};
     std::ofstream file(logname, std::ios::app);
 
     file << "[" << std::setw(3) << iteration << "]"
