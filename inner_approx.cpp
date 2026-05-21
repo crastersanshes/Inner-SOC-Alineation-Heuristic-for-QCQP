@@ -1,4 +1,5 @@
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <cmath>
 #include <Eigen/Dense>
@@ -234,6 +235,66 @@ bool SREFVerification(
     return false;
 }
 
+// Funcion para computer el maximo theta
+double computeThetaMax(
+    const QuadraticObject& qc,
+    const Eigen::VectorXd& s_current,
+    const Eigen::VectorXd& s_ref,
+    const double& beta,
+    const double& A,
+    const double& rho_squared)
+    {
+    // Computamos valores basicos
+    Eigen::VectorXd p = s_ref - s_current;
+    double B = (s_current.transpose() * qc.H_neg * p).value();
+    double C = std::max(0.0,(p.transpose() * qc.H_neg * p).value());
+
+    double gamma = A -  rho_squared; // notese que rho^2 es s_H_pos
+
+
+    // Checkeos degenerancia
+    if (gamma < - optConfig::TOL_FEASIBILITY) { // Lo agrego para el caso suboptimal?
+        return 1.0;
+    } else if (std::abs(gamma) < optConfig::TOL_FEASIBILITY) {
+        return 0.0;
+    } else if ( C <= optConfig::TOL_ZERO) {
+        return -1.0;
+    }
+
+    // Calculamos Delta
+    double G = std::max(0.0, A*C - B*B);
+    double delta = 4 * gamma *rho_squared*G;
+    double sqrt_delta = std::sqrt(std::max(0.0, delta));
+
+    double a_0 = A*gamma;
+    double a_1 = 2.0 * B * gamma;
+    double a_2 = B*B - rho_squared * C;
+
+    double Qtheta;
+    if (std::abs(a_2) <= optConfig::TOL_ZERO) {
+        Qtheta = (a_1 >= 0.0) ? std::numeric_limits<double>::infinity() : -a_0/a_1;
+    } else {
+        double q_1 = -0.5 * (a_1 + (a_1 >= 0.0 ? sqrt_delta : -sqrt_delta));
+        double ra  = q_1 / a_2;
+        double rb  = (std::abs(q_1) > optConfig::TOL_ZERO) ? a_0 / q_1 : ra;
+        double rmin = std::min(ra, rb);
+        double rmax = std::max(ra, rb);
+        if (a_2 > 0.0) {
+            Qtheta = (rmin >= 0.0) ? rmin : std::numeric_limits<double>::infinity();
+        } else {
+            Qtheta = rmax;
+        }
+    }
+    double Ntheta = (B>= 0) ? std::numeric_limits<double>::infinity() : -A/B;
+
+
+
+    double theta = std::min({Qtheta, Ntheta, 1.0});
+    theta = std::clamp(theta, 0.0, 1.0); // linea extra de chekeo
+
+    return beta * theta;
+}
+
 // Función para computer el s_ref individual por restricción
 Eigen::VectorXd computeIndividualRef(
     const QuadraticObject& qc,
@@ -255,12 +316,14 @@ Eigen::VectorXd computeIndividualRef(
     // s_ref_i* ∝ P_{ran(H_neg_i)} · grad_obj = H_neg_i† · (H_neg_i · grad_obj)
     Eigen::VectorXd s_ref_raw = qc.P_neg * (qc.P_neg.transpose() * grad_obj);
 
-    // Normalización ||s^ref|| = 1
+        // Normalización ||s^ref|| = 1
     double c_norm = s_ref_raw.norm();
     if (c_norm < optConfig::TOL_ZERO) {
         return s_current;  // fallback: no hay dirección útil
     }
     Eigen::VectorXd s_ref = s_ref_raw / c_norm;
+
+    // --- --- ---
 
     // Envolvemos los calculos en std::max() por temas de precisión de punto flotante
     double s_H_neg = std::max(0.0,(s_current.transpose() * qc.H_neg * s_current).value());
@@ -281,30 +344,20 @@ Eigen::VectorXd computeIndividualRef(
         return true;
     };
 
+
     // Checkeo caso base s_probe = s_ref
     if (isFeasible(s_ref) && SREFVerification(s_current, s_ref)) return s_ref;
 
-    // Aplicación Bisección para asegurar factiblidad
-    double alpha_lo = 0.0;
-    double alpha_hi = 1.0;
-    Eigen::VectorXd s_probe = s_current;
-    const int MAX_BISECT = 20;
+    double theta = computeThetaMax(qc, s_current, s_ref,
+                                    optConfig::BETA_DEFLECTION,
+                                    s_H_neg,
+                                    s_H_pos);
+    if (theta < 0.0) return s_current; // Aquí esta el flag para el caso de C = 0, con theta = -1.0 evita computo innecesario
 
-    for (int i = 0; i < MAX_BISECT; ++i) {
-        double alpha_mid = (alpha_lo + alpha_hi) / 2.0;
-        Eigen::VectorXd candidate = alpha_mid * s_ref + (1.0 - alpha_mid) * s_current;
+    Eigen::VectorXd s_probe = s_current + theta * (s_ref-s_current);
+    double s_probe_norm = s_probe.norm();
 
-        double norm_candidate = candidate.norm();
-        if (norm_candidate < optConfig::TOL_ZERO) break;
-        candidate /= norm_candidate;
-
-        if (isFeasible(candidate)) {
-            alpha_lo = alpha_mid;
-            s_probe  = candidate;
-        } else {
-            alpha_hi = alpha_mid;
-        }
-    }
+    if (s_probe_norm > optConfig::TOL_ZERO) {s_probe /= s_probe_norm;}
 
     if (SREFVerification(s_current, s_probe)) return s_probe;
     return s_current;

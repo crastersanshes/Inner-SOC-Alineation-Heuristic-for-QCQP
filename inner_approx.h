@@ -49,4 +49,13 @@ Eigen::VectorXd computeIndividualRef(
     const QuadraticObject& qcObj,
     const Eigen::VectorXd& s_current
 );
+double computeThetaMax(
+    const QuadraticObject& qc,
+    const Eigen::VectorXd& s_current,
+    const Eigen::VectorXd& s_ref,
+    const double& beta,
+    const double& A,
+    const double& rho_squared
+);
+
 #endif

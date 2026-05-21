@@ -27,6 +27,8 @@ namespace optConfig{
 
 
     constexpr double TOL_SREF = 0.9;
+
+    constexpr double BETA_DEFLECTION = 0.95;
 }
 
 #endif
