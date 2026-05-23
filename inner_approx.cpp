@@ -1,3 +1,4 @@
+#include "inner_approx.h"
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -5,6 +6,7 @@
 #include <Eigen/Dense>
 #include "gurobi_c++.h"
 #include "config.h"
+#include "log.h"
 #include "structures.h"
 
 
@@ -242,7 +244,8 @@ double computeThetaMax(
     const Eigen::VectorXd& s_ref,
     const double& beta,
     const double& A,
-    const double& rho_squared)
+    const double& rho_squared
+)
     {
     // Computamos valores basicos
     Eigen::VectorXd p = s_ref - s_current;
@@ -297,8 +300,16 @@ double computeThetaMax(
 Eigen::VectorXd computeIndividualRef(
     const QuadraticObject& qc,
     const QuadraticObject& qcObj,
-    const Eigen::VectorXd& s_current
+    const Eigen::VectorXd& s_current,
+    IndividualRefDiag* diag
 ){
+    if (diag) {
+        diag->qc_name  = qc.name;
+        diag->A        = std::nan("");
+        diag->rho_sq   = std::nan("");
+        diag->gamma    = std::nan("");
+        diag->theta    = std::nan("");
+    }
    // Calculo gradiente función objetivo evaludo en s^* (s_current)
     int n = qcObj.Q.rows();
     Eigen::VectorXd grad_obj(n+1);
@@ -346,13 +357,29 @@ Eigen::VectorXd computeIndividualRef(
                                     optConfig::BETA_DEFLECTION,
                                     s_H_neg,
                                     s_H_pos);
-    if (theta < 0.0) return s_current; // Aquí esta el flag para el caso de C = 0, con theta = -1.0 evita computo innecesario
+    if (theta < 0.0) {
+        if (diag) {
+            diag->theta = theta;
+            diag->gamma = s_H_neg - s_H_pos;
+            diag->A = s_H_neg;
+            diag->rho_sq = s_H_pos;
+            diag->qc_name = qc.name;
+        };
+        return s_current;
+    } // Aquí esta el flag para el caso de C = 0, con theta = -1.0 evita computo innecesario
 
     Eigen::VectorXd s_probe = s_current + theta * (s_ref-s_current);
     double s_probe_norm = s_probe.norm();
 
-    if (s_probe_norm > optConfig::TOL_ZERO) {return s_probe;}
-
+    if (s_probe_norm > optConfig::TOL_ZERO) {
+        if (diag) {
+            diag->theta = theta;
+            diag->gamma = s_H_neg - s_H_pos;
+            diag->A = s_H_neg;
+            diag->rho_sq = s_H_pos;
+            diag->qc_name = qc.name;
+        };
+        return s_probe;}
     return s_current;
 }
 
@@ -449,7 +476,9 @@ IterationResult executeInnerIteration(
     bool& objIsNonConvex,
     int& objSense,
     int& numVars,
-    double& z_current
+    double& z_current,
+    const std::string& lpFileName,
+    int iteration
 ) {
     IterationResult result;
 
@@ -476,8 +505,13 @@ IterationResult executeInnerIteration(
         bool aligned = false;
         // Aplicamos cortes SOCP evaluados en s_current
         for (const auto& qc: processed) {
-            Eigen::VectorXd s_probe = computeIndividualRef(qc, qcObj, s_current);
-            aligned = aligned || (s_probe -s_current).norm() > optConfig::TOL_ZERO;
+            IndividualRefDiag diag;
+            Eigen::VectorXd s_probe = computeIndividualRef(qc, qcObj, s_current, &diag);
+
+            double movement = (s_probe -s_current).norm();
+            appendDiagline(lpFileName, iteration, diag, movement);
+
+            aligned = aligned || movement > optConfig::TOL_ZERO;
             applyInnerApproximation(innerModel, qc, s_probe, tempVars, tempConstrs, tempQConstrs);
         }
 

@@ -5,6 +5,7 @@
 #include <sstream>
 #include "gurobi_c++.h"
 #include <string>
+#include "inner_approx.h"
 #include "structures.h"
 #include "git_branch.h"
 
@@ -42,11 +43,43 @@ void log(
     std::ofstream file(logname, std::ios::app); // Crea y abre (o solo abre si ya existe) el archivo en modo append
 
     file << "[" << std::setw(3) << iteration << "]"
-        << "  STATUS=" << std::left << std::setw(10) << gurobiStatusToString(state.solverStatus)
-        << "  OBJ=" << std::right << std::fixed << std::setprecision(6) << std::setw(14) << state.objectiveValue
-        << "  BEST_OBJ=" << std::right << std::fixed << std::setprecision(6) << std::setw(14) << z_best_true
-        << "  Z_ERROR=" << std::right << std::fixed << std::setprecision(4) << std::setw(9) << state.z_error
-        << "  S_ERROR=" << std::right << std::fixed << std::setprecision(4) << std::setw(9) << state.s_error //setprecision es persistente (hasta cambiarlo) setw NO
-        << "  ALIGNED= " << std::right << std::setw(6) << (state.aligned ? "SI" : "NO")
+        << "  STATUS=" << std::left << std::setw(10) << gurobiStatusToString(state.solverStatus) << '|'
+        << "  OBJ=" << std::right << std::fixed << std::setprecision(6) << std::setw(14) << state.objectiveValue << '|'
+        << "  BEST_OBJ=" << std::right << std::fixed << std::setprecision(6) << std::setw(14) << z_best_true << '|'
+        << "  Z_ERROR=" << std::right << std::fixed << std::setprecision(4) << std::setw(9) << state.z_error << '|'
+        << "  S_ERROR=" << std::right << std::fixed << std::setprecision(4) << std::setw(9) << state.s_error << '|' //setprecision es persistente (hasta cambiarlo) setw NO
+        << "  ALIGNED= " << std::right << std::setw(6) << (state.aligned ? "SI" : "NO") << '|'
+        << '\n';
+}
+
+void appendDiagline(
+    const std::string& lpFileName,
+    int iteration,
+    const IndividualRefDiag& d,
+    double movement
+) {
+
+    std::string instance = std::filesystem::path(lpFileName).stem().string();
+    // lambda para el tiempo
+    static const std::string timestamp = []() { // Lambda para el tiempo de ejecución inmediata (la variable tiene global duration por static) asi se crea una vez por ejecución (se llama  log muchas veces)
+        std::time_t t = std::time(nullptr);
+        std::tm* tm = std::localtime(&t);
+        std::ostringstream oss;
+        oss << std::put_time(tm, "%Y%m%d_%H%M");
+        return oss.str();
+    }();
+
+    std::string directory_name {std::string(GIT_BRANCH) + '_' + timestamp};
+    std::filesystem::create_directories("LOGS/" + directory_name);
+    std::string logname{"LOGS/" + directory_name + '/' + instance + "_diag.log"};
+    std::ofstream file(logname, std::ios::app); // Crea y abre (o solo abre si ya existe) el archivo en modo append
+
+    file << "[" << std::setw(3) << iteration << "]"
+        << " QC_NAME :"<< std::left  << std::setw(12) << d.qc_name << " | "
+        << std::right << " A :"<< std::scientific << std::setprecision(3) << std::setw(10) << d.A       << " | "
+        << std::right << " rho_squared :"<< std::scientific << std::setprecision(3) << std::setw(10) << d.rho_sq  << " | "
+        << std::right << " gamma :"<< std::scientific << std::setprecision(3) << std::setw(10) << d.gamma  << " | "
+        << " theta : " << std::fixed << std::setprecision(5) << std::setw(8) << d.theta << " | "
+        << " movement :" << std::scientific << std::setprecision(3) << std::setw(10) << movement
         << '\n';
 }

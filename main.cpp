@@ -28,13 +28,13 @@ int main(int argc, char* argv[]) {
         // Config entorno
         GRBEnv env = GRBEnv(true);
         env.set("LogFile", "analisis.log");
-        env.set(GRB_IntParam_OutputFlag, 0); 
+        env.set(GRB_IntParam_OutputFlag, 0);
         env.start();
 
         // Carga y actualización del modelo
         GRBModel model = GRBModel(env, lpFileName);
-        model.update(); 
-        
+        model.update();
+
         // 0. Preprocesamiento
         std::cout << "=== 0. Preprocesamiento ===\n";
 
@@ -43,12 +43,12 @@ int main(int argc, char* argv[]) {
         int objSense = model.get(GRB_IntAttr_ModelSense);
         bool objIsNonConvex = false;
 
-        
+
         //---
 
         // Análisis de la función objetivo
         std::cout << "Analisis Funcion Objetivo \n";
-        
+
         QuadraticObject qcObj;
         constraintProcessing::procesarQuadraticFO(model, qcObj, objIsNonConvex);
 
@@ -56,8 +56,8 @@ int main(int argc, char* argv[]) {
 
         // Vector para almacenar instancias de restricciones cuadráticas no convexas
         std::vector<QuadraticObject> processed;
-        processed.reserve(numQConstrs); 
-        
+        processed.reserve(numQConstrs);
+
         // Análisis Restricciones
         if (numQConstrs == 0) {
             std::cout << "El modelo es Lineal o no se detectaron restricciones cuadráticas." << '\n';
@@ -66,16 +66,16 @@ int main(int argc, char* argv[]) {
         std::cout << '\n';
         std::cout << "Restricciones Cuadráticas (m_Q): " << numQConstrs << '\n';
         std::cout << "Analisis Restricciones \n";
-        
-        
+
+
         // Procesamos restricciones cuadráticas
         std::unique_ptr<GRBQConstr[]> qConstrs{model.getQConstrs()};
         for (int i{0}; i < numQConstrs; ++i) {
             constraintProcessing::procesarQuadraticConstraints(model, qConstrs[i], i, processed);
         }
-        
-       
-        
+
+
+
 
 
         // 2. Construcción de aproximación interior convexa (QCP)
@@ -95,10 +95,10 @@ int main(int argc, char* argv[]) {
         std::cout << "Optimizando modelo original\n";
         std::cout << "Buscando " << 5 << " Soluciones.\n";
         std::cout << "Esto puede tardar...\n";
-        
+
         model.set(GRB_IntParam_NonConvex, 2);
         model.optimize();
-        
+
         int solCount_og = model.get(GRB_IntAttr_SolCount);
 
         if (solCount_og>0){
@@ -146,7 +146,7 @@ int main(int argc, char* argv[]) {
 
         // Construimos el primer incumbente para el modelo
         Eigen::VectorXd incumbent = Eigen::VectorXd::Zero(numVars+1);
-        incumbent(0)= 1.0; // t = 1 
+        incumbent(0)= 1.0; // t = 1
         for (int j{0}; j< numVars; ++j) {
             if (auxVars[j].get(GRB_StringAttr_VarName) == "nu") {
                 std::cout << "Si incluye nu el array...\n";
@@ -173,8 +173,8 @@ int main(int argc, char* argv[]) {
         // Función que calcula el valor objetivo del modelo original con el incumbente
         std::cout << "El valor del incumbente (auxModel) evaluado en la función obj es " << EvaluateObj(incumbent, qcObj) << '\n';
 
-       
-        
+
+
         /* Esta sección corresponde a un checkador manual de factibilidad
 
         std::cout << "Revisión manual factibilidad solución modelo original, sobre NLQC.\n";
@@ -197,17 +197,17 @@ int main(int argc, char* argv[]) {
 
         // AQUI COLOCAR el bucle con executeInnerIteration
         std::cout << "\n === 3. Inicialización Algoritmo ====\n";
-        
+
         Eigen::VectorXd s_current = incumbent;
         double z_current = EvaluateObj(incumbent, qcObj);
-        
+
         // Almacenamiento mejores resultados
         double z_best_true = z_current;
         double z_best_inner = z_current;
         Eigen::VectorXd s_best_true = s_current;
         Eigen::VectorXd s_best_inner = s_current;
-        
-        
+
+
         const int MAX_ITER{250};
         int k{0};
         bool converged = false;
@@ -215,8 +215,8 @@ int main(int argc, char* argv[]) {
         int stall_count = 0;
         const int MAX_STALL = 5;
 
-        
-        
+
+
         std::cout << "\n========================================================\n";
         std::cout << "INICIANDO OPTIMIZACIÓN SECUENCIAL (INNER APPROXIMATION)\n";
         std::cout << "========================================================\n";
@@ -226,7 +226,7 @@ int main(int argc, char* argv[]) {
             std::cout << "\n[ Iteración k = " << k << " ]------------------------------------\n";
 
             // 1. Ejecutar el oráculo de optimización local (Construye, resuelve y destruye)
-            IterationResult result = executeInnerIteration(baseConvexModel, processed, qcObj, s_current, objIsNonConvex, objSense, numVars, z_current);
+            IterationResult result = executeInnerIteration(baseConvexModel, processed, qcObj, s_current, objIsNonConvex, objSense, numVars, z_current, lpFileName, k);
 
             // Escribimos el log
             log(lpFileName, k, result, z_best_true);
@@ -236,37 +236,37 @@ int main(int argc, char* argv[]) {
                 std::cout << "\n[!] El subproblema k=" << k << " resultó INFACTIBLE.\n";
                 std::cout << ">>> El corte ha seccionado completamente la región de búsqueda local.\n";
                 std::cout << ">>> (FASE 2: Aquí se implementará la perturbación / Backtracking).\n";
-            
+
                 // Por ahora, abortamos el ciclo para permitir el análisis post-mortem
-                break; 
+                break;
             }
             else if (result.solverStatus != GRB_OPTIMAL && result.solverStatus != GRB_SUBOPTIMAL) {
                 std::cerr << "\n[!] Falla numérica crítica. Status de Gurobi: " << result.solverStatus << '\n';
-                
+
                 break;
             }
 
             // 3. Métricas de Convergencia Rigurosas (Invariantes a la Escala)
-    
-            std::cout << "  > Estado Solver                    : " << gurobiStatusToString(result.solverStatus) << '\n'; 
-            std::cout << "  > Valor Objetivo Local             : " << result.objectiveValue << '\n'; 
+
+            std::cout << "  > Estado Solver                    : " << gurobiStatusToString(result.solverStatus) << '\n';
+            std::cout << "  > Valor Objetivo Local             : " << result.objectiveValue << '\n';
             std::cout << "  > Valor Objetivo Global (Factible) : " << z_best_true << '\n';
             std::cout << "  > Valor Objetivo Inner             : " << z_best_inner << '\n';
-            std::cout << "  > Delta Espacial ||s||             : " << result.s_error << '\n'; 
-            std::cout << "  > Delta Objetivo |z| (Iteraciones) : " << result.z_error << '\n'; 
+            std::cout << "  > Delta Espacial ||s||             : " << result.s_error << '\n';
+            std::cout << "  > Delta Objetivo |z| (Iteraciones) : " << result.z_error << '\n';
 
 
 
             // 4. Evaluación del Criterio de Parada
-            if (result.s_error <= optConfig::TOL_CONV_S && result.z_error <= optConfig::TOL_CONV_OBJ) { 
+            if (result.s_error <= optConfig::TOL_CONV_S && result.z_error <= optConfig::TOL_CONV_OBJ) {
                 std::cout << "\n[+] CONVERGENCIA ALCANZADA en k=" << k << ".\n";
 
                 converged = true;
             }
 
-            
-            
-            
+
+
+
             bool improved = (objSense == GRB_MINIMIZE)
                 ? (result.objectiveValue <= z_current)
                 : (result.objectiveValue >= z_current);
@@ -294,7 +294,7 @@ int main(int argc, char* argv[]) {
                     z_best_inner = result.objectiveValue;
                     s_best_inner = result.s_iteration;
                 }
-            
+
             if (result.solverStatus == GRB_OPTIMAL) {
                     double z_true = EvaluateObj(result.s_iteration, qcObj);
                     bool is_best_true = (objSense == GRB_MINIMIZE)
@@ -306,11 +306,11 @@ int main(int argc, char* argv[]) {
                     }
                 }
 
-            ++k;     
+            ++k;
 
         }
 
-        // Resumen post bucle 
+        // Resumen post bucle
         if (!converged && k == MAX_ITER) {
             std::cout << "\n[-] ALERTA: Límite máximo de iteraciones (" << MAX_ITER << ") alcanzado sin convergencia.\n";
             std::cout << ">>> Posible comportamiento cíclico (chattering) cerca de la frontera de los conos.\n";

@@ -1,8 +1,23 @@
 #ifndef LOG_H
 #define LOG_H
 
+#include <string>
+#include "structures.h"
+#include "inner_approx.h"
+
 std::string gurobiStatusToString(int status);
 
-void log(const std::string& lpFileName ,const int& iteration, const IterationResult& state, const double& z_best);
+void log(
+    const std::string& lpFileName,
+    const int& iteration,
+    const IterationResult& state,
+    const double& z_best
+);
 
+void appendDiagline(
+    const std::string& lpFileName,
+    int iteration,
+    const IndividualRefDiag& d,
+    double movement
+);
 #endif

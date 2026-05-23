@@ -1,6 +1,20 @@
 #ifndef INNER_APPROX_H
 #define INNER_APPROX_H
 
+#include <string>
+#include <vector>
+#include <Eigen/Dense>
+#include "gurobi_c++.h"
+#include "structures.h"
+
+struct IndividualRefDiag{
+    double theta;
+    double gamma;
+    double A;
+    double rho_sq;
+    std::string qc_name;
+};
+
 
 GRBModel getLinearRelaxation(GRBModel& og_model);
 GRBQuadExpr homogeneizedToGurobi(const Eigen::MatrixXd& H, GRBVar* vars);
@@ -42,12 +56,16 @@ IterationResult executeInnerIteration(
     bool& objIsNonConvex,
     int& objSense,
     int& numVars,
-    double& z_current
+    double& z_current,
+    const std::string& lpFileName,
+    int iteration
 );
+
 Eigen::VectorXd computeIndividualRef(
     const QuadraticObject& qc,
     const QuadraticObject& qcObj,
-    const Eigen::VectorXd& s_current
+    const Eigen::VectorXd& s_current,
+    IndividualRefDiag* diag = nullptr
 );
 double computeThetaMax(
     const QuadraticObject& qc,
@@ -57,5 +75,6 @@ double computeThetaMax(
     const double& A,
     const double& rho_squared
 );
+
 
 #endif
