@@ -8,33 +8,38 @@
 #include "structures.h"
 #include "git_branch.h"
 
-std::string gurobiStatusToString(int status) { // helper para los enums de GRB_IntParameter_Status
-      switch (status) {
-          case GRB_OPTIMAL:     return "OPTIMAL";
-          case GRB_INFEASIBLE:  return "INFEASIBLE";
-          case GRB_SUBOPTIMAL:  return "SUBOPTIMAL";
-          case GRB_INF_OR_UNBD: return "INF_OR_UNBD";
-          case GRB_UNBOUNDED:   return "UNBOUNDED";
-          default:              return "UNKNOWN(" + std::to_string(status) + ")";
-      }
-  }
+std::string gurobiStatusToString(int status){
+    switch (status) {
+        case GRB_OPTIMAL:     return "OPTIMAL";
+        case GRB_INFEASIBLE:  return "INFEASIBLE";
+        case GRB_SUBOPTIMAL:  return "SUBOPTIMAL";
+        case GRB_INF_OR_UNBD: return "INF_OR_UNBD";
+        case GRB_UNBOUNDED:   return "UNBOUNDED";
+        default:              return "UNKNOWN(" + std::to_string(status) + ")"; // son puros const char* excepto por el último (adición de strings) transforma a std::string
+    }
+}
 
-
- // AGREGAR NOMBRE DE LA RAMA AL LOGNAME, REVISAR COMO OBTENERLO
-void log(const std::string& lpFileName ,const int& iteration, const IterationResult& state, const double& z_best_true){
+void log(
+    const std::string& lpFileName ,
+    const int& iteration ,
+    const IterationResult& state,
+    const double& z_best_true
+){
     std::string instance = std::filesystem::path(lpFileName).stem().string();
 
-    static const std::string timestamp = []() {
+    // lambda para el tiempo
+    static const std::string timestamp = []() { // Lambda para el tiempo de ejecución inmediata (la variable tiene global duration por static) asi se crea una vez por ejecución (se llama  log muchas veces)
         std::time_t t = std::time(nullptr);
         std::tm* tm = std::localtime(&t);
         std::ostringstream oss;
-        oss << std::put_time(tm, "%Y%m%d_%H%M%S");
+        oss << std::put_time(tm, "%Y%m%d_%H%M");
         return oss.str();
     }();
 
-    std::filesystem::create_directories("LOGS");
-    std::string logname{"LOGS/" + instance + "_" + GIT_BRANCH + timestamp + ".log"};
-    std::ofstream file(logname, std::ios::app);
+    std::string directory_name {std::string(GIT_BRANCH) + '_' + timestamp};
+    std::filesystem::create_directories("LOGS/" + directory_name);
+    std::string logname{"LOGS/" + directory_name + '/' + instance + ".log"};
+    std::ofstream file(logname, std::ios::app); // Crea y abre (o solo abre si ya existe) el archivo en modo append
 
     file << "[" << std::setw(3) << iteration << "]"
         << "  STATUS=" << std::left << std::setw(10) << gurobiStatusToString(state.solverStatus)

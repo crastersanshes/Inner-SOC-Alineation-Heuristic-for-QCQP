@@ -27,7 +27,7 @@ LDLIBS   = -lgurobi_c++ -lgurobi130 -lm
 BRANCH   := $(shell git rev-parse --abbrev-ref HEAD | tr '/' '_')
 
 # Ejecutable
-TARGET   = solver_app_$(BRANCH)
+TARGET   = solver_$(BRANCH)
 
 
 # SRCS

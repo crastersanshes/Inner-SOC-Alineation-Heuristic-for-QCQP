@@ -222,18 +222,18 @@ GRBModel getConvexModel(const GRBModel& model, const std::vector<QuadraticObject
 }
 
 // El objetivo de esta función es armar un verificador, para que el espacio generado por los conos individuales no sea tan restringido por las diferentes elecciones de s_ref
-bool SREFVerification(
-    const Eigen::VectorXd& s_current,
-    const Eigen::VectorXd& s_probe
-) {
-    double cos_theta_denominator = s_probe.norm()* s_current.norm();
-    if (cos_theta_denominator < optConfig::TOL_ZERO)
-        {return false;}
-    double cos_theta =  (s_probe.transpose()* s_current).value() / cos_theta_denominator;
-    if (cos_theta < optConfig::TOL_SREF)
-        {return true;}
-    return false;
-}
+// bool SREFVerification(
+//     const Eigen::VectorXd& s_current,
+//     const Eigen::VectorXd& s_probe
+// ) {
+//     double cos_theta_denominator = s_probe.norm()* s_current.norm();
+//     if (cos_theta_denominator < optConfig::TOL_ZERO)
+//         {return false;}
+//     double cos_theta =  (s_probe.transpose()* s_current).value() / cos_theta_denominator;
+//     if (cos_theta < optConfig::TOL_SREF)
+//         {return true;}
+//     return false;
+// }
 
 // Funcion para computer el maximo theta
 double computeThetaMax(
@@ -253,9 +253,7 @@ double computeThetaMax(
 
 
     // Checkeos degenerancia
-    if (gamma < - optConfig::TOL_FEASIBILITY) { // Lo agrego para el caso suboptimal?
-        return 1.0;
-    } else if (std::abs(gamma) < optConfig::TOL_FEASIBILITY) {
+    if (gamma < optConfig::TOL_FEASIBILITY) {
         return 0.0;
     } else if ( C <= optConfig::TOL_ZERO) {
         return -1.0;
@@ -329,24 +327,20 @@ Eigen::VectorXd computeIndividualRef(
     double s_H_neg = std::max(0.0,(s_current.transpose() * qc.H_neg * s_current).value());
     double s_H_pos = std::max(0.0,(s_current.transpose() * qc.H_pos * s_current).value());
 
-    double C_i = std::sqrt(s_H_pos);
-    Eigen::VectorXd H_neg_evaluated = qc.H_neg * s_current;
+    // double C_i = std::sqrt(s_H_pos);
+    // Eigen::VectorXd H_neg_evaluated = qc.H_neg * s_current;
 
     // Checkeo de factibilidad  MI PRIMER LAMBDA XD
-    auto isFeasible = [&](const Eigen::VectorXd& s_probe) -> bool {
-        // s_current viola la restricción original → omitir chequeo para esta
-        if (s_H_pos > s_H_neg + optConfig::TOL_FEASIBILITY) return true;
-                double lhs_numerator = (H_neg_evaluated).dot(s_probe);
-        double lhs_denominator =std::sqrt(std::max(0.0,(s_probe.transpose() * qc.H_neg * s_probe).value()));
-        if (lhs_denominator < optConfig::TOL_ZERO) return false;
-        if (lhs_numerator/lhs_denominator < C_i)
-            return false;
-        return true;
-    };
-
-
-    // Checkeo caso base s_probe = s_ref
-    if (isFeasible(s_ref) && SREFVerification(s_current, s_ref)) return s_ref;
+    // auto isFeasible = [&](const Eigen::VectorXd& s_probe) -> bool {
+    //     // s_current viola la restricción original → omitir chequeo para esta
+    //     if (s_H_pos > s_H_neg + optConfig::TOL_FEASIBILITY) return true;
+    //             double lhs_numerator = (H_neg_evaluated).dot(s_probe);
+    //     double lhs_denominator =std::sqrt(std::max(0.0,(s_probe.transpose() * qc.H_neg * s_probe).value()));
+    //     if (lhs_denominator < optConfig::TOL_ZERO) return false;
+    //     if (lhs_numerator/lhs_denominator < C_i)
+    //         return false;
+    //     return true;
+    // };
 
     double theta = computeThetaMax(qc, s_current, s_ref,
                                     optConfig::BETA_DEFLECTION,
@@ -357,9 +351,8 @@ Eigen::VectorXd computeIndividualRef(
     Eigen::VectorXd s_probe = s_current + theta * (s_ref-s_current);
     double s_probe_norm = s_probe.norm();
 
-    if (s_probe_norm > optConfig::TOL_ZERO) {s_probe /= s_probe_norm;}
+    if (s_probe_norm > optConfig::TOL_ZERO) {return s_probe;}
 
-    if (SREFVerification(s_current, s_probe)) return s_probe;
     return s_current;
 }
 
@@ -487,6 +480,7 @@ IterationResult executeInnerIteration(
             aligned = aligned || (s_probe -s_current).norm() > optConfig::TOL_ZERO;
             applyInnerApproximation(innerModel, qc, s_probe, tempVars, tempConstrs, tempQConstrs);
         }
+
         result.aligned= aligned;
         std::cout << "  > [!] Alineación activa: " << (aligned ? "Si": "No") << '\n';
 

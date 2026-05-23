@@ -5,7 +5,7 @@ analisis.log
 
 
 # Ejecutable compilado
-solver_app*
+solver*
 
 # Archivos de debuggin
 debug_innerModel.lp
@@ -18,8 +18,12 @@ git_branch.h
 *.md
 !CLAUDE.md
 
+# no guardar el ejecutable en bash
+*.sh
+
 # Carpetas 
 Notas/
 Instancias/
 .obsidian/
 LOGS/
+Seminario_Tesis1/
