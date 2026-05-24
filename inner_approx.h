@@ -13,6 +13,7 @@ struct IndividualRefDiag{
     double A;
     double rho_sq;
     std::string qc_name;
+    bool negligibleNorm {false};
 };
 
 

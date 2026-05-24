@@ -76,6 +76,7 @@ void appendDiagline(
 
     file << "[" << std::setw(3) << iteration << "]"
         << " QC_NAME :"<< std::left  << std::setw(12) << d.qc_name << " | "
+        << std::right << "Norma_despreciable : " << std::setw(3) << (d.negligibleNorm ? "Yes" : "No") << " | "
         << std::right << " A :"<< std::scientific << std::setprecision(3) << std::setw(10) << d.A       << " | "
         << std::right << " rho_squared :"<< std::scientific << std::setprecision(3) << std::setw(10) << d.rho_sq  << " | "
         << std::right << " gamma :"<< std::scientific << std::setprecision(3) << std::setw(10) << d.gamma  << " | "

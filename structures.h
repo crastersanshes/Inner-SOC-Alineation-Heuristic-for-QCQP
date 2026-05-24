@@ -50,6 +50,7 @@ struct IterationResult {
     double z_error;
     double s_error;
     bool aligned;
+    // int best_iteration {0};
 };
 
 

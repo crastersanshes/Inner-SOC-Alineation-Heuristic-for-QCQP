@@ -323,14 +323,16 @@ Eigen::VectorXd computeIndividualRef(
     }
 
     // s_ref_i* ∝ P_{ran(H_neg_i)} · grad_obj = H_neg_i† · (H_neg_i · grad_obj)
-    Eigen::VectorXd s_ref_raw = qc.P_neg * (qc.P_neg.transpose() * grad_obj);
+    Eigen::VectorXd s_ref = qc.P_neg * (qc.P_neg.transpose() * grad_obj);
 
         // Normalización ||s^ref|| = 1
-    double c_norm = s_ref_raw.norm();
+    double c_norm = s_ref.norm();
     if (c_norm < optConfig::TOL_ZERO) {
+        if (diag){
+           diag->negligibleNorm = true;
+        }
         return s_current;  // fallback: no hay dirección útil
     }
-    Eigen::VectorXd s_ref = s_ref_raw / c_norm;
 
     // --- --- ---
 
@@ -383,7 +385,7 @@ Eigen::VectorXd computeIndividualRef(
     return s_current;
 }
 
-// Definición función para computar s_ref
+// Definición función para computar s_ref. ESTA FUNCIÓN ESTA FUERTEMENTE DESACTUALIZADA. QUEDA ARREGLARLA CUANDO SE VUELVA A USAR
 Eigen::VectorXd computeSharedRef(
     const std::vector<QuadraticObject>& processed,
     const QuadraticObject& qcObj,
