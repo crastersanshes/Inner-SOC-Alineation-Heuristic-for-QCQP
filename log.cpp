@@ -20,6 +20,15 @@ std::string gurobiStatusToString(int status){
     }
 }
 
+std::string fallbackToString(FallbackReason r) {
+      switch (r) {
+          case FallbackReason::None:           return "-";
+          case FallbackReason::NegligibleNorm: return "NORM";
+          case FallbackReason::OnBoundary:     return "BNDR";
+          case FallbackReason::InKernel:       return "KERN";
+          default:                              return "???";
+      }
+  }
 void log(
     const std::string& lpFileName ,
     const int& iteration ,
@@ -76,7 +85,7 @@ void appendDiagline(
 
     file << "[" << std::setw(3) << iteration << "]"
         << " QC_NAME :"<< std::left  << std::setw(12) << d.qc_name << " | "
-        << std::right << "Norma_despreciable : " << std::setw(3) << (d.negligibleNorm ? "Yes" : "No") << " | "
+        << std::right << "Fallback :" << std::setw(4) << fallbackToString(d.fallback) << " | "
         << std::right << " A :"<< std::scientific << std::setprecision(3) << std::setw(10) << d.A       << " | "
         << std::right << " rho_squared :"<< std::scientific << std::setprecision(3) << std::setw(10) << d.rho_sq  << " | "
         << std::right << " gamma :"<< std::scientific << std::setprecision(3) << std::setw(10) << d.gamma  << " | "

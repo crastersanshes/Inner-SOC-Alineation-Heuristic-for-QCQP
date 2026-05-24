@@ -213,7 +213,7 @@ int main(int argc, char* argv[]) {
         bool converged = false;
 
         int stall_count = 0;
-        const int MAX_STALL = 5;
+        const int MAX_STALL = 1;
 
 
 
@@ -286,7 +286,10 @@ int main(int argc, char* argv[]) {
                 }
             }
 
-            bool is_best_inner = (objSense == GRB_MINIMIZE)
+
+            if (result.solverStatus == GRB_OPTIMAL) {
+
+                bool is_best_inner = (objSense == GRB_MINIMIZE)
                     ? (result.objectiveValue < z_best_inner)
                     : (result.objectiveValue > z_best_inner);
 
@@ -295,16 +298,15 @@ int main(int argc, char* argv[]) {
                     s_best_inner = result.s_iteration;
                 }
 
-            if (result.solverStatus == GRB_OPTIMAL) {
-                    double z_true = EvaluateObj(result.s_iteration, qcObj);
-                    bool is_best_true = (objSense == GRB_MINIMIZE)
-                        ? (z_true < z_best_true)
-                        : (z_true > z_best_true);
-                    if (is_best_true) {
-                        z_best_true = z_true;
-                        s_best_true = result.s_iteration;
-                    }
+                double z_true = EvaluateObj(result.s_iteration, qcObj);
+                bool is_best_true = (objSense == GRB_MINIMIZE)
+                    ? (z_true < z_best_true)
+                    : (z_true > z_best_true);
+                if (is_best_true) {
+                    z_best_true = z_true;
+                    s_best_true = result.s_iteration;
                 }
+            }
 
             ++k;
 

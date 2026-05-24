@@ -20,4 +20,6 @@ void appendDiagline(
     const IndividualRefDiag& d,
     double movement
 );
+
+std::string fallbackToString(FallbackReason r);
 #endif

@@ -128,6 +128,7 @@ void applyInnerApproximation(
         // std::cout << "=== Corte SOCP canónico de " << qc.name << " agregado\n";
     } catch (const std::exception& e) {
         std::cerr << "Error generando restricción SOCP: " << e.what() << "\n";
+        throw;
     }
 }
 
@@ -195,6 +196,7 @@ void applyEpigraphConstraint(
 
     }catch (const std::exception& e) {
         std::cerr << "Error generando restricción epígrafe: " << e.what() << "\n";
+        throw;
     }
 }
 
@@ -329,7 +331,7 @@ Eigen::VectorXd computeIndividualRef(
     double c_norm = s_ref.norm();
     if (c_norm < optConfig::TOL_ZERO) {
         if (diag){
-           diag->negligibleNorm = true;
+           diag->fallback = FallbackReason::NegligibleNorm;
         }
         return s_current;  // fallback: no hay dirección útil
     }
@@ -366,9 +368,20 @@ Eigen::VectorXd computeIndividualRef(
             diag->A = s_H_neg;
             diag->rho_sq = s_H_pos;
             diag->qc_name = qc.name;
+            diag->fallback = FallbackReason::InKernel;
         };
         return s_current;
-    } // Aquí esta el flag para el caso de C = 0, con theta = -1.0 evita computo innecesario
+    } else if (theta == 0.0) {
+        if (diag) {
+            diag->theta = theta;
+            diag->gamma = s_H_neg - s_H_pos;
+            diag->A = s_H_neg;
+            diag->rho_sq = s_H_pos;
+            diag->qc_name = qc.name;
+            diag->fallback = FallbackReason::OnBoundary;
+        };
+        return s_current;
+    }
 
     Eigen::VectorXd s_probe = s_current + theta * (s_ref-s_current);
     double s_probe_norm = s_probe.norm();
@@ -576,9 +589,21 @@ IterationResult executeInnerIteration(
 
     } catch (const GRBException& e) {
         std::cerr << "[-] Error interno de Gurobi en Iteración: " << e.getMessage() << "\n";
+        try {
+            for (auto& qc : tempQConstrs) { innerModel.remove(qc); }
+            for (auto& c : tempConstrs)   { innerModel.remove(c); }
+            for (auto& v : tempVars)      { innerModel.remove(v); }
+            innerModel.update();
+        } catch (...) {}
         result.solverStatus = -1;
     } catch (const std::exception& e) {
         std::cerr << "[-] Error de C++ en Iteración: " << e.what() << "\n";
+        try {
+            for (auto& qc : tempQConstrs) { innerModel.remove(qc); }
+            for (auto& c : tempConstrs)   { innerModel.remove(c); }
+            for (auto& v : tempVars)      { innerModel.remove(v); }
+            innerModel.update();
+        } catch (...) {}
         result.solverStatus = -1;
     }
 
