@@ -144,25 +144,28 @@ void applyEpigraphConstraint(
 ){
     std::unique_ptr<GRBVar[]> vars{model.getVars()};
 
-    int num_rows = qc.M_pos.rows();
-    int num_vars = qc.M_pos.cols()-1;
+    const Eigen::MatrixXd& M_use = (objSense == GRB_MINIMIZE) ? qc.M_pos : qc.M_neg;
+    const Eigen::MatrixXd& H_use = (objSense == GRB_MINIMIZE) ? qc.H_neg : qc.H_pos;
+
+    int num_rows = M_use.rows();
+    int num_vars = M_use.cols() - 1;
 
     try {
         // Agregamos las restricciones
         GRBQuadExpr lhs_convex = 0;
         for (int k{0}; k < num_rows; ++k) {
             // Si la fila es muy cercana a 0, la saltamos
-            if (qc.M_pos.row(k).cwiseAbs().maxCoeff()<optConfig::TOL_ZERO) {continue;}
+            if (M_use.row(k).cwiseAbs().maxCoeff()<optConfig::TOL_ZERO) {continue;}
 
             // Agregamos la variable
             std::string X_name = "X_" + qc.name + "_" + std::to_string(k);
             GRBVar X_k = model.addVar(-GRB_INFINITY, GRB_INFINITY,0.0, GRB_CONTINUOUS, X_name);
             tempVars.push_back(X_k);
 
-            GRBLinExpr X_lin = qc.M_pos(k,0);
+            GRBLinExpr X_lin = M_use(k,0);
             for (int j{1}; j <=num_vars; ++j) {
-                if(std::abs(qc.M_pos(k,j)) > optConfig::TOL_ZERO) {
-                    X_lin += qc.M_pos(k,j) * vars[j-1];
+                if(std::abs(M_use(k,j)) > optConfig::TOL_ZERO) {
+                    X_lin += M_use(k,j) * vars[j-1];
                 }
             }
             GRBConstr x_def = model.addConstr(X_k == X_lin, "X_def" + qc.name + "_" + std::to_string(k));
@@ -171,7 +174,7 @@ void applyEpigraphConstraint(
         }
 
         GRBLinExpr lhs_taylor = 0;
-        Eigen::VectorXd v = -2.0 * qc.H_neg * s_star;
+        Eigen::VectorXd v = -2.0 * H_use * s_star;
 
         lhs_taylor += v(0);
         for (int j{1}; j < num_rows; ++j) {
@@ -180,14 +183,13 @@ void applyEpigraphConstraint(
             }
         }
 
-        double scalar_const = (s_star.transpose() * qc.H_neg * s_star).value();
+        double scalar_const = (s_star.transpose() * H_use * s_star).value();
         lhs_taylor+=scalar_const;
 
         if (objSense == GRB_MINIMIZE) {
             lhs_taylor -= z_var;
         } else {
-            lhs_convex *= -1.0;
-            lhs_taylor = lhs_taylor * (-1.0) + z_var;
+            lhs_taylor += z_var;
         }
 
         GRBQConstr q_cut = model.addQConstr(lhs_convex + lhs_taylor <= 0, "Epigraph_Constraint");

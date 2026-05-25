@@ -37,6 +37,7 @@ struct QuadraticObject{
 
     // Matriz de transformación para forma SOC canónica
     Eigen::MatrixXd M_pos;
+    Eigen::MatrixXd M_neg;
     Eigen::MatrixXd P_neg;          // Para la computar P_{ran(H_i^-)} de forma eficiente
 };
 
@@ -278,6 +279,9 @@ class constraintProcessing{
 
                             qcObj.M_pos = H_lambdas.cwiseMax(0.0).cwiseSqrt().asDiagonal() * P.transpose();
                             qcObj.M_pos = (qcObj.M_pos.array().abs() > optConfig::TOL_SPECTRAL_SQRT).select(qcObj.M_pos, 0.0);
+
+                            qcObj.M_neg = (-H_lambdas).cwiseMax(0.0).cwiseSqrt().asDiagonal() * P.transpose();
+                            qcObj.M_neg = (qcObj.M_neg.array().abs() > optConfig::TOL_SPECTRAL_SQRT).select(qcObj.M_neg , 0.0);
 
                             // Guardamos en el vector para procesarlo después
                             //processed.push_back(std::move(qcObj));
