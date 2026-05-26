@@ -8,6 +8,8 @@
 #include "inner_approx.h"
 #include "structures.h"
 #include "git_branch.h"
+#include "time_helper.h"
+
 
 std::string gurobiStatusToString(int status){
     switch (status) {
@@ -37,14 +39,8 @@ void log(
 ){
     std::string instance = std::filesystem::path(lpFileName).stem().string();
 
-    // lambda para el tiempo
-    static const std::string timestamp = []() { // Lambda para el tiempo de ejecución inmediata (la variable tiene global duration por static) asi se crea una vez por ejecución (se llama  log muchas veces)
-        std::time_t t = std::time(nullptr);
-        std::tm* tm = std::localtime(&t);
-        std::ostringstream oss;
-        oss << std::put_time(tm, "%Y%m%d_%H%M");
-        return oss.str();
-    }();
+    // llamada para el tiempo
+    std::string timestamp = getRunTimeStamp();
 
     std::string directory_name {std::string(GIT_BRANCH) + '_' + timestamp};
     std::filesystem::create_directories("LOGS/" + directory_name);
@@ -70,13 +66,7 @@ void appendDiagline(
 
     std::string instance = std::filesystem::path(lpFileName).stem().string();
     // lambda para el tiempo
-    static const std::string timestamp = []() { // Lambda para el tiempo de ejecución inmediata (la variable tiene global duration por static) asi se crea una vez por ejecución (se llama  log muchas veces)
-        std::time_t t = std::time(nullptr);
-        std::tm* tm = std::localtime(&t);
-        std::ostringstream oss;
-        oss << std::put_time(tm, "%Y%m%d_%H%M");
-        return oss.str();
-    }();
+    std::string timestamp = getRunTimeStamp();
 
     std::string directory_name {std::string(GIT_BRANCH) + '_' + timestamp};
     std::filesystem::create_directories("LOGS/" + directory_name);

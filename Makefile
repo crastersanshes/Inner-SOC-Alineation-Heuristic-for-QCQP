@@ -31,7 +31,7 @@ TARGET   = solver_$(BRANCH)
 
 
 # SRCS
-SRCS     = main.cpp inner_approx.cpp log.cpp #en cada llamada del makefile se compilan ambos scripts
+SRCS     = main.cpp inner_approx.cpp log.cpp lp_export.cpp
 
 # ===========================================
 # Reglas de compilación
