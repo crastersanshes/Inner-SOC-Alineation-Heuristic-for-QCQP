@@ -7,7 +7,9 @@
 void lpExport(
 	GRBModel& model,
 	const std::string& lpFileName,
-	int iteration
+	int iteration,
+	const Eigen::VectorXd& s_current,
+	const Eigen::VectorXd& s_new
 );
 
-#endif 
+#endif

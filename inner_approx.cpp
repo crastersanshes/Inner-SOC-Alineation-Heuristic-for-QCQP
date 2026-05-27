@@ -577,7 +577,7 @@ IterationResult executeInnerIteration(
         double abs_diff_z = std::abs(result.objectiveValue - z_current);
         result.z_error = abs_diff_z / std::max(1.0, std::abs(z_current));
 
-        lpExport(innerModel, lpFileName, iteration);
+        lpExport(innerModel, lpFileName, iteration, s_current, result.s_iteration);
 
         // Rollback
         for (auto& qc : tempQConstrs) { innerModel.remove(qc); }
