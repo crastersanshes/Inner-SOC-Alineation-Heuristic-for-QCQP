@@ -364,7 +364,7 @@ Eigen::VectorXd computeIndividualRef(
                                     optConfig::BETA_DEFLECTION,
                                     s_H_neg,
                                     s_H_pos);
-    if (theta < 0.0) {
+    if (theta < 0.0) { // Caso centinela \theta = -1.0
         if (diag) {
             diag->theta = theta;
             diag->gamma = s_H_neg - s_H_pos;
@@ -374,7 +374,7 @@ Eigen::VectorXd computeIndividualRef(
             diag->fallback = FallbackReason::InKernel;
         };
         return s_current;
-    } else if (theta == 0.0) {
+    } else if (theta == 0.0) { // Caso BNDRY, gamma = 0
         if (diag) {
             diag->theta = theta;
             diag->gamma = s_H_neg - s_H_pos;
@@ -396,7 +396,7 @@ Eigen::VectorXd computeIndividualRef(
             diag->A = s_H_neg;
             diag->rho_sq = s_H_pos;
             diag->qc_name = qc.name;
-        };
+        }
         return s_probe;}
     return s_current;
 }
@@ -454,7 +454,7 @@ Eigen::VectorXd computeSharedRef(
         return true;
     };
 
-    // Checkeo caso base s_probe = s_ref
+    //Checkeo caso base s_probe = s_ref
     if (isFeasible(s_ref)) return s_ref;
 
 
@@ -496,7 +496,8 @@ IterationResult executeInnerIteration(
     int& numVars,
     double& z_current,
     const std::string& lpFileName,
-    int iteration
+    int iteration,
+    FallbackCounter* fCounter
 ) {
     IterationResult result;
 
@@ -521,6 +522,7 @@ IterationResult executeInnerIteration(
 
         // Aquí verificar si se alineo almenos 1 s_ref
         bool aligned = false;
+
         // Aplicamos cortes SOCP evaluados en s_current
         for (const auto& qc: processed) {
             IndividualRefDiag diag;
@@ -531,6 +533,24 @@ IterationResult executeInnerIteration(
 
             aligned = aligned || movement > optConfig::TOL_ZERO;
             applyInnerApproximation(innerModel, qc, s_probe, tempVars, tempConstrs, tempQConstrs);
+            if (fCounter) {
+                switch (diag.fallback){
+                    case FallbackReason::None:
+                        fCounter->None++;
+                        break;
+                    case FallbackReason::NegligibleNorm:
+                        fCounter->Norma_despreciable++;
+                        break;
+                    case FallbackReason::OnBoundary:
+                        fCounter->En_Frontera++;
+                        break;
+                    case FallbackReason::InKernel:
+                        fCounter->En_Kernel++;
+                        break;
+                    default:
+                        break;
+                }
+            }
         }
 
         result.aligned= aligned;
@@ -541,6 +561,7 @@ IterationResult executeInnerIteration(
         for (int j = 0; j < numVars; ++j) {
                 inner_vars[j].set(GRB_DoubleAttr_Start, s_current(j+1));
         }
+
 
         innerModel.set(GRB_IntParam_NonConvex, 0);
         innerModel.set(GRB_IntParam_OutputFlag, 0);

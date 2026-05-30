@@ -23,6 +23,15 @@ struct IndividualRefDiag{
     FallbackReason fallback {FallbackReason::None};
 };
 
+struct FallbackCounter{
+    int None{0};
+    int Norma_despreciable{0};
+    int En_Frontera{0};
+    int En_Kernel{0};
+    int qc_totales{0};
+};
+
+
 
 GRBModel getLinearRelaxation(GRBModel& og_model);
 GRBQuadExpr homogeneizedToGurobi(const Eigen::MatrixXd& H, GRBVar* vars);
@@ -66,7 +75,8 @@ IterationResult executeInnerIteration(
     int& numVars,
     double& z_current,
     const std::string& lpFileName,
-    int iteration
+    int iteration,
+    FallbackCounter* fCounter = nullptr
 );
 
 Eigen::VectorXd computeIndividualRef(

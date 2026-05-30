@@ -207,10 +207,12 @@ int main(int argc, char* argv[]) {
         Eigen::VectorXd s_best_true = s_current;
         Eigen::VectorXd s_best_inner = s_current;
 
-
         const int MAX_ITER{250};
         int k{0};
         bool converged = false;
+
+        FallbackCounter fCounter;
+        fCounter.qc_totales = static_cast<int>(processed.size());
 
         int stall_count = 0;
         const int MAX_STALL = 1;
@@ -225,11 +227,12 @@ int main(int argc, char* argv[]) {
         while (k < MAX_ITER && !converged) {
             std::cout << "\n[ Iteración k = " << k << " ]------------------------------------\n";
 
+            //Inicializamos el fallback Counter por iteración;
             // 1. Ejecutar el oráculo de optimización local (Construye, resuelve y destruye)
-            IterationResult result = executeInnerIteration(baseConvexModel, processed, qcObj, s_current, objIsNonConvex, objSense, numVars, z_current, lpFileName, k);
+            IterationResult result = executeInnerIteration(baseConvexModel, processed, qcObj, s_current, objIsNonConvex, objSense, numVars, z_current, lpFileName, k, &fCounter);
 
             // Escribimos el log
-            log(lpFileName, k, result, z_best_true);
+            log(lpFileName, k, result, z_best_true, &fCounter);
 
             // 2. Control de Estado del Solver
             if (result.solverStatus == GRB_INFEASIBLE) {
@@ -247,15 +250,23 @@ int main(int argc, char* argv[]) {
             }
 
             // 3. Métricas de Convergencia Rigurosas (Invariantes a la Escala)
-
             std::cout << "  > Estado Solver                    : " << gurobiStatusToString(result.solverStatus) << '\n';
             std::cout << "  > Valor Objetivo Local             : " << result.objectiveValue << '\n';
             std::cout << "  > Valor Objetivo Global (Factible) : " << z_best_true << '\n';
             std::cout << "  > Valor Objetivo Inner             : " << z_best_inner << '\n';
             std::cout << "  > Delta Espacial ||s||             : " << result.s_error << '\n';
             std::cout << "  > Delta Objetivo |z| (Iteraciones) : " << result.z_error << '\n';
+            std::cout << "  > Resumen Fallbacks : " <<  " N_DESP : " << fCounter.Norma_despreciable << '|' <<
+                                                        " BNDRY : " << fCounter.En_Frontera << '|' <<
+                                                        " KRNEL : " << fCounter.En_Kernel << '|' <<
+                                                        " NONE : " << fCounter.None << '|' << '\n' <<
+                        "  > Se alinearon " << fCounter.None << " de " << fCounter.qc_totales << " QC no convexas " << '\n';
 
-
+            // LIMPIEZA FCOUNTER
+            fCounter.Norma_despreciable = 0;
+            fCounter.En_Frontera = 0 ;
+            fCounter.En_Kernel = 0;
+            fCounter.None = 0;
 
             // 4. Evaluación del Criterio de Parada
             if (result.s_error <= optConfig::TOL_CONV_S && result.z_error <= optConfig::TOL_CONV_OBJ) {
@@ -263,9 +274,6 @@ int main(int argc, char* argv[]) {
 
                 converged = true;
             }
-
-
-
 
             bool improved = (objSense == GRB_MINIMIZE)
                 ? (result.objectiveValue <= z_current)

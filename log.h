@@ -11,7 +11,8 @@ void log(
     const std::string& lpFileName,
     const int& iteration,
     const IterationResult& state,
-    const double& z_best
+    const double& z_best,
+    const FallbackCounter* fCounter = nullptr
 );
 
 void appendDiagline(
