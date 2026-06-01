@@ -293,8 +293,6 @@ double computeThetaMax(
     }
     double Ntheta = (B>= 0) ? std::numeric_limits<double>::infinity() : -A/B;
 
-
-
     double theta = std::min({Qtheta, Ntheta, 1.0});
     theta = std::clamp(theta, 0.0, 1.0); // linea extra de chekeo
 
@@ -306,7 +304,8 @@ Eigen::VectorXd computeIndividualRef(
     const QuadraticObject& qc,
     const QuadraticObject& qcObj,
     const Eigen::VectorXd& s_current,
-    IndividualRefDiag* diag
+    IndividualRefDiag* diag,
+    const int& objSense
 ){
     if (diag) {
         diag->qc_name  = qc.name;
@@ -326,11 +325,13 @@ Eigen::VectorXd computeIndividualRef(
         grad_obj(0) = 2*qcObj.c + qcObj.b.transpose() * x;
         grad_obj.tail(n) = 2*qcObj.Q * x + qcObj.b;
     }
+    // Correción sobre dirección de mejora en la función objetivo del problema
+    grad_obj*= -objSense;
 
     // s_ref_i* ∝ P_{ran(H_neg_i)} · grad_obj = H_neg_i† · (H_neg_i · grad_obj)
     Eigen::VectorXd s_ref = qc.P_neg * (qc.P_neg.transpose() * grad_obj);
 
-        // Normalización ||s^ref|| = 1
+    // Checkeo magnitud del vector s_ref
     double c_norm = s_ref.norm();
     if (c_norm < optConfig::TOL_ZERO) {
         if (diag){
@@ -338,6 +339,8 @@ Eigen::VectorXd computeIndividualRef(
         }
         return s_current;  // fallback: no hay dirección útil
     }
+
+    // Guarda extra, cuando la norma de s_ref pequeña relativa a s_current (Agregar a fallback de Norma despreciable)
 
     // --- --- ---
 
@@ -402,14 +405,14 @@ Eigen::VectorXd computeIndividualRef(
 }
 
 // Definición función para computar s_ref. ESTA FUNCIÓN ESTA FUERTEMENTE DESACTUALIZADA. QUEDA ARREGLARLA CUANDO SE VUELVA A USAR
+// Definir heurística para el computerSharedRE
 Eigen::VectorXd computeSharedRef(
     const std::vector<QuadraticObject>& processed,
     const QuadraticObject& qcObj,
     const Eigen::VectorXd& s_current
  ) {
-
     // Calculo gradiente función objetivo evaludo en s^* (s_current)
-    int n = qcObj.Q.rows();
+    jint n = qcObj.Q.rows();
     Eigen::VectorXd grad_obj(n+1);
 
     if (qcObj.H.size() > 0) {
@@ -526,7 +529,7 @@ IterationResult executeInnerIteration(
         // Aplicamos cortes SOCP evaluados en s_current
         for (const auto& qc: processed) {
             IndividualRefDiag diag;
-            Eigen::VectorXd s_probe = computeIndividualRef(qc, qcObj, s_current, &diag);
+            Eigen::VectorXd s_probe = computeIndividualRef(qc, qcObj, s_current, &diag, objSense);
 
             double movement = (s_probe -s_current).norm();
             appendDiagline(lpFileName, iteration, diag, movement);
