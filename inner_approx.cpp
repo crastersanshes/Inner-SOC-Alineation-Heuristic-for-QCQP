@@ -304,8 +304,8 @@ Eigen::VectorXd computeIndividualRef(
     const QuadraticObject& qc,
     const QuadraticObject& qcObj,
     const Eigen::VectorXd& s_current,
-    IndividualRefDiag* diag,
-    const int& objSense
+    const int& objSense,
+    IndividualRefDiag* diag
 ){
     if (diag) {
         diag->qc_name  = qc.name;
@@ -341,6 +341,12 @@ Eigen::VectorXd computeIndividualRef(
     }
 
     // Guarda extra, cuando la norma de s_ref pequeña relativa a s_current (Agregar a fallback de Norma despreciable)
+    if (c_norm < optConfig::TOL_ZERO * s_current.norm()) {
+        if (diag){
+           diag->fallback = FallbackReason::SmallRelativeNorm;
+        }
+        return s_current;  // fallback: norma demasiado pequeña con respecto a s_current
+    }
 
     // --- --- ---
 
@@ -529,7 +535,7 @@ IterationResult executeInnerIteration(
         // Aplicamos cortes SOCP evaluados en s_current
         for (const auto& qc: processed) {
             IndividualRefDiag diag;
-            Eigen::VectorXd s_probe = computeIndividualRef(qc, qcObj, s_current, &diag, objSense);
+            Eigen::VectorXd s_probe = computeIndividualRef(qc, qcObj, s_current, objSense, &diag);
 
             double movement = (s_probe -s_current).norm();
             appendDiagline(lpFileName, iteration, diag, movement);
@@ -543,6 +549,9 @@ IterationResult executeInnerIteration(
                         break;
                     case FallbackReason::NegligibleNorm:
                         fCounter->Norma_despreciable++;
+                        break;
+                    case FallbackReason::SmallRelativeNorm:
+                        fCounter->Norma_relativa_despreciable++;
                         break;
                     case FallbackReason::OnBoundary:
                         fCounter->En_Frontera++;

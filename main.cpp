@@ -245,7 +245,6 @@ int main(int argc, char* argv[]) {
             }
             else if (result.solverStatus != GRB_OPTIMAL && result.solverStatus != GRB_SUBOPTIMAL) {
                 std::cerr << "\n[!] Falla numérica crítica. Status de Gurobi: " << result.solverStatus << '\n';
-
                 break;
             }
 
@@ -257,6 +256,7 @@ int main(int argc, char* argv[]) {
             std::cout << "  > Delta Espacial ||s||             : " << result.s_error << '\n';
             std::cout << "  > Delta Objetivo |z| (Iteraciones) : " << result.z_error << '\n';
             std::cout << "  > Resumen Fallbacks : " <<  " N_DESP : " << fCounter.Norma_despreciable << '|' <<
+                                                        " N_REL : " << fCounter.Norma_relativa_despreciable << '|' <<
                                                         " BNDRY : " << fCounter.En_Frontera << '|' <<
                                                         " KRNEL : " << fCounter.En_Kernel << '|' <<
                                                         " NONE : " << fCounter.None << '|' << '\n' <<
@@ -264,6 +264,7 @@ int main(int argc, char* argv[]) {
 
             // LIMPIEZA FCOUNTER
             fCounter.Norma_despreciable = 0;
+            fCounter.Norma_relativa_despreciable = 0;
             fCounter.En_Frontera = 0 ;
             fCounter.En_Kernel = 0;
             fCounter.None = 0;

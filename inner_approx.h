@@ -10,6 +10,7 @@
 enum class FallbackReason {
     None,
     NegligibleNorm,
+    SmallRelativeNorm,
     OnBoundary,
     InKernel
 };
@@ -26,12 +27,11 @@ struct IndividualRefDiag{
 struct FallbackCounter{
     int None{0};
     int Norma_despreciable{0};
+    int Norma_relativa_despreciable{0};
     int En_Frontera{0};
     int En_Kernel{0};
     int qc_totales{0};
 };
-
-
 
 GRBModel getLinearRelaxation(GRBModel& og_model);
 GRBQuadExpr homogeneizedToGurobi(const Eigen::MatrixXd& H, GRBVar* vars);
@@ -83,8 +83,8 @@ Eigen::VectorXd computeIndividualRef(
     const QuadraticObject& qc,
     const QuadraticObject& qcObj,
     const Eigen::VectorXd& s_current,
-    IndividualRefDiag* diag = nullptr,
-    const int& objSense
+    const int& objSense,
+    IndividualRefDiag* diag = nullptr
 );
 double computeThetaMax(
     const QuadraticObject& qc,

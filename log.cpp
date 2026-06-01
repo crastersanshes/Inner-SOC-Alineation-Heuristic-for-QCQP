@@ -25,7 +25,8 @@ std::string gurobiStatusToString(int status){
 std::string fallbackToString(FallbackReason r) {
       switch (r) {
           case FallbackReason::None:           return "-";
-          case FallbackReason::NegligibleNorm: return "NORM";
+          case FallbackReason::NegligibleNorm: return "NORM_SMALL";
+          case FallbackReason::SmallRelativeNorm: return "NORM_REL";
           case FallbackReason::OnBoundary:     return "BNDR";
           case FallbackReason::InKernel:       return "KERN";
           default:                              return "???";
@@ -57,6 +58,7 @@ void log(
         << "  ALIGNED= " << std::right << std::setw(6) << (state.aligned ? "SI" : "NO") << '|';
        if (fCounter) {
            file << "  > Resumen Fallbacks : " <<  " | N_DESP : " << fCounter->Norma_despreciable << '|' <<
+                                                  " N_REL : " << fCounter->Norma_relativa_despreciable << '|' <<
                                                   " BNDRY : " << fCounter->En_Frontera << '|' <<
                                                   " KRNEL : " << fCounter->En_Kernel << '|' <<
                                                   " NONE : " <<  fCounter->None << '|' << '\n' <<
