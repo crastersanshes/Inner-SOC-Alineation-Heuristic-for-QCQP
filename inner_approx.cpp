@@ -261,6 +261,7 @@ double computeThetaMax(
 
 
     // Checkeos degenerancia
+    // Revisar el caso de gamma < 0 (i.e -optConfig::TOL_FEASIBILITY)
     if (gamma < optConfig::TOL_FEASIBILITY) {
         return 0.0;
     } else if ( C <= optConfig::TOL_ZERO) {
@@ -325,11 +326,14 @@ Eigen::VectorXd computeIndividualRef(
         grad_obj(0) = 2*qcObj.c + qcObj.b.transpose() * x;
         grad_obj.tail(n) = 2*qcObj.Q * x + qcObj.b;
     }
+
     // Correción sobre dirección de mejora en la función objetivo del problema
     grad_obj*= -objSense;
+    double w = optConfig::GRAD_OBJ_WEIGHT;
+    Eigen::VectorXd mix_dir = w * grad_obj + (1- w) * (qc.H_neg * s_current);
 
-    // s_ref_i* ∝ P_{ran(H_neg_i)} · grad_obj = H_neg_i† · (H_neg_i · grad_obj)
-    Eigen::VectorXd s_ref = qc.P_neg * (qc.P_neg.transpose() * grad_obj);
+    // s_ref_i* ∝ P_{ran(H_neg_i)} · grad_obj = H_neg_i† · (H_neg_i · grad_obj) original, correción interpolación actual
+    Eigen::VectorXd s_ref = qc.P_neg * (qc.P_neg.transpose() * mix_dir);
 
     // Checkeo magnitud del vector s_ref
     double c_norm = s_ref.norm();
@@ -347,27 +351,13 @@ Eigen::VectorXd computeIndividualRef(
         }
         return s_current;  // fallback: norma demasiado pequeña con respecto a s_current
     }
+    s_ref *= (s_current.norm() / c_norm);
 
     // --- --- ---
 
     // Envolvemos los calculos en std::max() por temas de precisión de punto flotante
     double s_H_neg = std::max(0.0,(s_current.transpose() * qc.H_neg * s_current).value());
     double s_H_pos = std::max(0.0,(s_current.transpose() * qc.H_pos * s_current).value());
-
-    // double C_i = std::sqrt(s_H_pos);
-    // Eigen::VectorXd H_neg_evaluated = qc.H_neg * s_current;
-
-    // Checkeo de factibilidad  MI PRIMER LAMBDA XD
-    // auto isFeasible = [&](const Eigen::VectorXd& s_probe) -> bool {
-    //     // s_current viola la restricción original → omitir chequeo para esta
-    //     if (s_H_pos > s_H_neg + optConfig::TOL_FEASIBILITY) return true;
-    //             double lhs_numerator = (H_neg_evaluated).dot(s_probe);
-    //     double lhs_denominator =std::sqrt(std::max(0.0,(s_probe.transpose() * qc.H_neg * s_probe).value()));
-    //     if (lhs_denominator < optConfig::TOL_ZERO) return false;
-    //     if (lhs_numerator/lhs_denominator < C_i)
-    //         return false;
-    //     return true;
-    // };
 
     double theta = computeThetaMax(qc, s_current, s_ref,
                                     optConfig::BETA_DEFLECTION,
@@ -411,14 +401,14 @@ Eigen::VectorXd computeIndividualRef(
 }
 
 // Definición función para computar s_ref. ESTA FUNCIÓN ESTA FUERTEMENTE DESACTUALIZADA. QUEDA ARREGLARLA CUANDO SE VUELVA A USAR
-// Definir heurística para el computerSharedRE
+// Definir heurística para el computerSharedRef desde 0 usando la función objetivo sustituta
 Eigen::VectorXd computeSharedRef(
     const std::vector<QuadraticObject>& processed,
     const QuadraticObject& qcObj,
     const Eigen::VectorXd& s_current
  ) {
     // Calculo gradiente función objetivo evaludo en s^* (s_current)
-    jint n = qcObj.Q.rows();
+    int n = qcObj.Q.rows();
     Eigen::VectorXd grad_obj(n+1);
 
     if (qcObj.H.size() > 0) {

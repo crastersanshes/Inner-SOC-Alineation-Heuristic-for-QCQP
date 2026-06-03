@@ -29,6 +29,8 @@ namespace optConfig{
     // constexpr double TOL_SREF = 0.9;
 
     constexpr double BETA_DEFLECTION = 0.5;
+
+    constexpr double GRAD_OBJ_WEIGHT = 1.0;
 }
 
 #endif

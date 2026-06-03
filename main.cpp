@@ -74,10 +74,6 @@ int main(int argc, char* argv[]) {
             constraintProcessing::procesarQuadraticConstraints(model, qConstrs[i], i, processed);
         }
 
-
-
-
-
         // 2. Construcción de aproximación interior convexa (QCP)
         std::cout << "=== 2. Aproximación interior convexa ===\n";
 
