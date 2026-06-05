@@ -300,11 +300,13 @@ double computeThetaMax(
     return beta * theta;
 }
 
+
 // Función para computer el s_ref individual por restricción
 Eigen::VectorXd computeIndividualRef(
     const QuadraticObject& qc,
     const QuadraticObject& qcObj,
     const Eigen::VectorXd& s_current,
+    const double& beta_processed,
     const int& objSense,
     IndividualRefDiag* diag
 ){
@@ -360,7 +362,7 @@ Eigen::VectorXd computeIndividualRef(
     double s_H_pos = std::max(0.0,(s_current.transpose() * qc.H_pos * s_current).value());
 
     double theta = computeThetaMax(qc, s_current, s_ref,
-                                    optConfig::BETA_DEFLECTION,
+                                    beta_processed,
                                     s_H_neg,
                                     s_H_pos);
     if (theta < 0.0) { // Caso centinela \theta = -1.0
@@ -522,10 +524,14 @@ IterationResult executeInnerIteration(
         // Aquí verificar si se alineo almenos 1 s_ref
         bool aligned = false;
 
+        // Precalculo de BETA mediante decaimiento geometrico
+        double beta_raw = optConfig::BETA_DEFLECTION / std::sqrt(processed.size());
+        double beta_processed = std::clamp( beta_raw, optConfig::BETA_DEFLECTION_MIN, optConfig::BETA_DEFLECTION);
+
         // Aplicamos cortes SOCP evaluados en s_current
         for (const auto& qc: processed) {
             IndividualRefDiag diag;
-            Eigen::VectorXd s_probe = computeIndividualRef(qc, qcObj, s_current, objSense, &diag);
+            Eigen::VectorXd s_probe = computeIndividualRef(qc, qcObj, s_current, beta_processed, objSense, &diag);
 
             double movement = (s_probe -s_current).norm();
             appendDiagline(lpFileName, iteration, diag, movement);

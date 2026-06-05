@@ -83,6 +83,7 @@ Eigen::VectorXd computeIndividualRef(
     const QuadraticObject& qc,
     const QuadraticObject& qcObj,
     const Eigen::VectorXd& s_current,
+    const double& beta_processed,
     const int& objSense,
     IndividualRefDiag* diag = nullptr
 );

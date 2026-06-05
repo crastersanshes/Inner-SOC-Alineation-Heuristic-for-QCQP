@@ -20,17 +20,17 @@ namespace optConfig{
     // Tolerancia específica para la variable de centralidad nu en modelo auxiliar
     constexpr double TOL_INTERIOR_POINT = 1e-4;
 
-
+    // Tolerancias para métricas de error
     constexpr double TOL_CONV_S = 1e-4;   // Tolerancia relativa espacial ||s_{k+1} - s_k|| / max(1, ||s_k||).
 
     constexpr  double TOL_CONV_OBJ = 1e-5;
 
+    // Hiperparametros en alineación
+    constexpr double BETA_DEFLECTION = 0.9;
 
-    // constexpr double TOL_SREF = 0.9;
+    constexpr double BETA_DEFLECTION_MIN = 0.1;
 
-    constexpr double BETA_DEFLECTION = 0.5;
-
-    constexpr double GRAD_OBJ_WEIGHT = 1.0;
+    constexpr double GRAD_OBJ_WEIGHT = 0.7;
 }
 
 #endif
