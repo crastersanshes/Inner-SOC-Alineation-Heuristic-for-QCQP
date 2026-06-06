@@ -71,6 +71,7 @@ void appendDiagline(
     const std::string& lpFileName,
     int iteration,
     const IndividualRefDiag& d,
+    const SharedRefDiag& sd,
     double movement
 ) {
 
@@ -90,6 +91,7 @@ void appendDiagline(
         << std::right << " rho_squared :"<< std::scientific << std::setprecision(3) << std::setw(10) << d.rho_sq  << " | "
         << std::right << " gamma :"<< std::scientific << std::setprecision(3) << std::setw(10) << d.gamma  << " | "
         << " theta : " << std::fixed << std::setprecision(5) << std::setw(8) << d.theta << " | "
+        << " c : "<< std::fixed << std::setprecision(5) << std::setw(8) << sd.c_norm << " | "
         << " movement :" << std::scientific << std::setprecision(3) << std::setw(10) << movement
         << '\n';
 }

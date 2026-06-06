@@ -402,17 +402,23 @@ Eigen::VectorXd computeIndividualRef(
     return s_current;
 }
 
-// Definición función para computar s_ref. ESTA FUNCIÓN ESTA FUERTEMENTE DESACTUALIZADA. QUEDA ARREGLARLA CUANDO SE VUELVA A USAR
-// Definir heurística para el computerSharedRef desde 0 usando la función objetivo sustituta
+// RE IMPLEMENTACIÓN de alineación compartida
 Eigen::VectorXd computeSharedRef(
     const std::vector<QuadraticObject>& processed,
     const QuadraticObject& qcObj,
-    const Eigen::VectorXd& s_current
+    const Eigen::VectorXd& s_current,
+    const int& objSense,
+    SharedRefDiag* diag
  ) {
+    if (processed.empty()) {
+           if (diag) diag->fallback = FallbackReason::NegligibleNorm;
+           return s_current;
+    }
     // Calculo gradiente función objetivo evaludo en s^* (s_current)
     int n = qcObj.Q.rows();
     Eigen::VectorXd grad_obj(n+1);
 
+    // Checeko tamaño matriz
     if (qcObj.H.size() > 0) {
         grad_obj = 2* qcObj.H * s_current;
     } else {
@@ -421,68 +427,27 @@ Eigen::VectorXd computeSharedRef(
         grad_obj.tail(n) = 2*qcObj.Q * x + qcObj.b;
     }
 
+    // ATENTO AQUÍ VARIACIÓN STATIC PROXIMAMENTE
+    grad_obj *= objSense;
+
     // Calculo funcion de costos para el subproblema de alineación compartido
-    Eigen::VectorXd cost_vector = Eigen::VectorXd::Zero(n+1);
+    Eigen::VectorXd c = Eigen::VectorXd::Zero(n+1);
     for (const auto& qc: processed) {
-        // Eigen::MatrixXd pinv = qc.H_pos.completeOrthogonalDecomposition().pseudoInverse();
-        cost_vector += qc.H_neg * grad_obj;
+        c += qc.P_neg * (qc.P_neg.transpose() * grad_obj);
     }
+    //c /= static_cast<double>(processed.size());
+    double c_norm = c.norm();
 
-    // Normalización
-    double c_norm = cost_vector.norm();
+    if (diag) {diag->c_norm = c_norm;}
     if (c_norm < optConfig::TOL_ZERO) {
-        // Se podría agregar a los logs, que fallo alineación por norma
-        return s_current; // fallback
+          if (diag) diag->fallback = FallbackReason::NegligibleNorm;
+            return s_current;
     }
-    Eigen::VectorXd s_ref = cost_vector / c_norm;
+    double current_norm = s_current.norm();
+    // Normalización c a magnitud de s_current
+    c *= (current_norm / c_norm);
 
-    // Checkeo de factibilidad  MI PRIMER LAMBDA XD
-    auto isFeasible = [&](const Eigen::VectorXd& s_probe) -> bool {
-      for (const auto& qc : processed) {
-            double s_H_neg = std::max(0.0, (s_current.transpose() * qc.H_neg * s_current).value());
-            double s_H_pos = std::max(0.0, (s_current.transpose() * qc.H_pos * s_current).value());
-
-            // s_current viola la restricción original → omitir chequeo para esta
-            if (s_H_pos > s_H_neg + optConfig::TOL_FEASIBILITY) continue;
-
-            double C_i = std::sqrt(s_H_pos);
-            double lhs_denominator = (s_probe.transpose() * qc.H_neg * s_probe).value();
-            if (lhs_denominator < optConfig::TOL_ZERO) return false;
-            double lhs_numerator = (qc.H_neg * s_current).dot(s_probe);
-            double lhs = lhs_numerator / std::sqrt(lhs_denominator);
-            if (lhs < C_i) return false;
-        }
-        return true;
-    };
-
-    //Checkeo caso base s_probe = s_ref
-    if (isFeasible(s_ref)) return s_ref;
-
-
-    // Interpolación El trade-off es que la bisección no garantiza el óptimo sobre la región factible, solo un punto factible con tanta alineación como sea posible en la dirección $s^{ref*}$. Para
-    // una primera implementación es suficiente.
-    double alpha_lo = 0.0;
-    double alpha_hi = 1.0;
-    Eigen::VectorXd s_probe = s_current;
-    const int MAX_BISECT = 20;
-
-    for (int i = 0; i < MAX_BISECT; ++i) {
-        double alpha_mid = (alpha_lo + alpha_hi) / 2.0;
-        Eigen::VectorXd candidate = alpha_mid * s_ref + (1.0 - alpha_mid) * s_current;
-
-        double norm_candidate = candidate.norm();
-        if (norm_candidate < optConfig::TOL_ZERO) break;
-        candidate /= norm_candidate;
-
-        if (isFeasible(candidate)) {
-            alpha_lo = alpha_mid;
-            s_probe  = candidate;
-        } else {
-            alpha_hi = alpha_mid;
-        }
-    }
-
-    return s_probe;
+    return c;
  }
 
 
@@ -521,20 +486,57 @@ IterationResult executeInnerIteration(
                 z_epigraph.set(GRB_DoubleAttr_Start, objVal_last_it);
             }
 
-        // Aquí verificar si se alineo almenos 1 s_ref
-        bool aligned = false;
 
         // Precalculo de BETA mediante decaimiento geometrico
         double beta_raw = optConfig::BETA_DEFLECTION / std::sqrt(processed.size());
         double beta_processed = std::clamp( beta_raw, optConfig::BETA_DEFLECTION_MIN, optConfig::BETA_DEFLECTION);
 
+        SharedRefDiag sdiag;
+        sdiag.c_norm = std::nan("");
+
+        Eigen::VectorXd s_ref = computeSharedRef(processed, qcObj, s_current, objSense, &sdiag);
+        bool dir_ok = (sdiag.fallback != FallbackReason::NegligibleNorm);
+
+        // Aquí verificar si se alineo almenos 1 s_ref
+        bool aligned = false;
         // Aplicamos cortes SOCP evaluados en s_current
         for (const auto& qc: processed) {
+            // s_probe Individual, theta independiente
+            // Reutilizaremos el IndividualRefDiag para almacenar los valores de los parametros por restricciones
             IndividualRefDiag diag;
-            Eigen::VectorXd s_probe = computeIndividualRef(qc, qcObj, s_current, beta_processed, objSense, &diag);
+            diag.qc_name = qc.name;
+            Eigen::VectorXd s_probe;
+            if (!dir_ok) {
+                s_probe = s_current;
+                diag.fallback = FallbackReason::NegligibleNorm;
+            } else {
+                double A    = std::max(0.0,(s_current.transpose()*qc.H_neg*s_current).value());
+                double rho2 = std::max(0.0,(s_current.transpose()*qc.H_pos*s_current).value());
+                double theta = computeThetaMax(
+                    qc,
+                    s_current,
+                    s_ref,
+                    beta_processed,
+                    A,
+                    rho2);
+                // Agregamos los parametros al diag
+                diag.A = A;
+                diag.rho_sq = rho2;
+                diag.gamma = A - rho2;
+                diag.theta = theta;
 
+                // Agregamos los fallbacks al diag
+                if (theta < 0.0) {
+                    diag.fallback = FallbackReason::InKernel;   s_probe = s_current;
+                }
+                else if (theta == 0.0) {
+                    diag.fallback = FallbackReason::OnBoundary; s_probe = s_current;
+                } else {
+                    s_probe = s_current + theta*(s_ref - s_current);
+                }
+            }
             double movement = (s_probe -s_current).norm();
-            appendDiagline(lpFileName, iteration, diag, movement);
+            appendDiagline(lpFileName, iteration, diag, sdiag, movement);
 
             aligned = aligned || movement > optConfig::TOL_ZERO;
             applyInnerApproximation(innerModel, qc, s_probe, tempVars, tempConstrs, tempQConstrs);

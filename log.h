@@ -19,6 +19,7 @@ void appendDiagline(
     const std::string& lpFileName,
     int iteration,
     const IndividualRefDiag& d,
+    const SharedRefDiag& sd,
     double movement
 );
 

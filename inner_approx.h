@@ -24,6 +24,12 @@ struct IndividualRefDiag{
     FallbackReason fallback {FallbackReason::None};
 };
 
+struct SharedRefDiag{
+    double c_norm;
+    FallbackReason fallback {FallbackReason::None};
+};
+
+
 struct FallbackCounter{
     int None{0};
     int Norma_despreciable{0};
@@ -62,7 +68,9 @@ GRBModel getConvexModel(
 Eigen::VectorXd computeSharedRef(
     const std::vector<QuadraticObject>& processed,
     const QuadraticObject& qcObj,
-    const Eigen::VectorXd& s_current
+    const Eigen::VectorXd& s_current,
+    const int& objSense,
+    SharedRefDiag* diag = nullptr
 );
 
 IterationResult executeInnerIteration(
