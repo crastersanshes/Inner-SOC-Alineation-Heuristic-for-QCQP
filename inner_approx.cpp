@@ -428,7 +428,7 @@ Eigen::VectorXd computeSharedRef(
     }
 
     // ATENTO AQUÍ VARIACIÓN STATIC PROXIMAMENTE
-    grad_obj *= objSense;
+    grad_obj *= -objSense;
 
     // Calculo funcion de costos para el subproblema de alineación compartido
     Eigen::VectorXd c = Eigen::VectorXd::Zero(n+1);
