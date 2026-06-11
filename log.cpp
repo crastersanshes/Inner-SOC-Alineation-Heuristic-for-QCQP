@@ -37,6 +37,7 @@ void log(
     const int& iteration ,
     const IterationResult& state,
     const double& z_best_true,
+    double* GAP,
     const FallbackCounter* fCounter
 ){
     std::string instance = std::filesystem::path(lpFileName).stem().string();
@@ -52,19 +53,22 @@ void log(
     file << "[" << std::setw(3) << iteration << "]"
         << "  STATUS=" << std::left << std::setw(10) << gurobiStatusToString(state.solverStatus) << '|'
         << "  OBJ=" << std::right << std::fixed << std::setprecision(6) << std::setw(14) << state.objectiveValue << '|'
-        << "  BEST_OBJ=" << std::right << std::fixed << std::setprecision(6) << std::setw(14) << z_best_true << '|'
-        << "  Z_ERROR=" << std::right << std::fixed << std::setprecision(4) << std::setw(9) << state.z_error << '|'
+        << "  BEST_OBJ=" << std::right << std::fixed << std::setprecision(6) << std::setw(14) << z_best_true << '|';
+    if (GAP) {
+        file << " GAP=" << std::right << std::fixed << std::setprecision(6) << std::setw(14) << *GAP << '|';
+    }
+    file << "  Z_ERROR=" << std::right << std::fixed << std::setprecision(4) << std::setw(9) << state.z_error << '|'
         << "  S_ERROR=" << std::right << std::fixed << std::setprecision(4) << std::setw(9) << state.s_error << '|' //setprecision es persistente (hasta cambiarlo) setw NO
         << "  ALIGNED= " << std::right << std::setw(6) << (state.aligned ? "SI" : "NO") << '|';
-       if (fCounter) {
-           file << "  > Resumen Fallbacks : " <<  " | N_DESP : " << fCounter->Norma_despreciable << '|' <<
-                                                  " N_REL : " << fCounter->Norma_relativa_despreciable << '|' <<
-                                                  " BNDRY : " << fCounter->En_Frontera << '|' <<
-                                                  " KRNEL : " << fCounter->En_Kernel << '|' <<
-                                                  " NONE : " <<  fCounter->None << '|' << '\n' <<
-                " > Se alinearon " << fCounter->None << " de " << fCounter->qc_totales << " QC no convexas " << '\n';
-       }
-       file << '\n';
+    if (fCounter) {
+        file << "  > Resumen Fallbacks : " <<  " | N_DESP : " << fCounter->Norma_despreciable << '|' <<
+                                                " N_REL : " << fCounter->Norma_relativa_despreciable << '|' <<
+                                                " BNDRY : " << fCounter->En_Frontera << '|' <<
+                                                " KRNEL : " << fCounter->En_Kernel << '|' <<
+                                                " NONE : " <<  fCounter->None << '|' << '\n' <<
+            " > Se alinearon " << fCounter->None << " de " << fCounter->qc_totales << " QC no convexas " << '\n';
+    }
+    file << '\n';
 }
 
 void appendDiagline(

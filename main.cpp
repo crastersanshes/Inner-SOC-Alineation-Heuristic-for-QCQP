@@ -198,8 +198,11 @@ int main(int argc, char* argv[]) {
         double z_current = EvaluateObj(incumbent, qcObj);
 
         // Almacenamiento mejores resultados
+        double z_0 = z_current;
         double z_best_true = z_current;
         double z_best_inner = z_current;
+
+        Eigen::VectorXd s_0 = s_current;
         Eigen::VectorXd s_best_true = s_current;
         Eigen::VectorXd s_best_inner = s_current;
 

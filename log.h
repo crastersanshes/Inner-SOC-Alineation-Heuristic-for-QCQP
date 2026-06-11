@@ -12,6 +12,7 @@ void log(
     const int& iteration,
     const IterationResult& state,
     const double& z_best,
+    double* GAP = nullptr,
     const FallbackCounter* fCounter = nullptr
 );
 

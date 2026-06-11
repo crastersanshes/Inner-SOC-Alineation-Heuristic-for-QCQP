@@ -412,7 +412,7 @@ Eigen::VectorXd computeSharedRef(
     const int& objSense,
     const int& grad_sense,
     const double& grad_weight,
-    SharedRefDiag* diag = nullptr
+    SharedRefDiag* diag
  ) {
     if (processed.empty()) {
            if (diag) diag->fallback = FallbackReason::NegligibleNorm;
@@ -508,9 +508,40 @@ IterationResult executeInnerIteration(
         bool aligned = false;
 
         if (ac.ref_mode == "individual"){
+            for (const auto& qc: processed) {
+                IndividualRefDiag diag;
+                Eigen::VectorXd s_probe = computeIndividualRef(qc, qcObj, s_current, beta_processed, objSense, ac.grad_sense, ac.grad_weight, &diag);
 
-        } else if (ac.ref_mode = "shared"){
-            Eigen::VectorXd s_ref = computeSharedRef(processed, qcObj, s_current, objSense, &sdiag);
+                double movement = (s_probe -s_current).norm();
+                appendDiagline(lpFileName, iteration, diag, sdiag, movement);
+
+                aligned = aligned || movement > optConfig::TOL_ZERO;
+                applyInnerApproximation(innerModel, qc, s_probe, tempVars, tempConstrs, tempQConstrs);
+                // esta sección se podría encapsular en un lambda para cumplir la DYR
+                if (fCounter) {
+                    switch (diag.fallback){
+                        case FallbackReason::None:
+                            fCounter->None++;
+                            break;
+                        case FallbackReason::NegligibleNorm:
+                            fCounter->Norma_despreciable++;
+                            break;
+                        case FallbackReason::SmallRelativeNorm:
+                            fCounter->Norma_relativa_despreciable++;
+                            break;
+                        case FallbackReason::OnBoundary:
+                            fCounter->En_Frontera++;
+                            break;
+                        case FallbackReason::InKernel:
+                            fCounter->En_Kernel++;
+                            break;
+                        default:
+                            break;
+                    }
+                }
+            }
+        } else if (ac.ref_mode == "shared"){
+            Eigen::VectorXd s_ref = computeSharedRef(processed, qcObj, s_current, objSense, ac.grad_sense, ac.grad_weight, &sdiag);
             bool dir_ok = (sdiag.fallback != FallbackReason::NegligibleNorm);
             // Aplicamos cortes SOCP evaluados en el s_current basados en s_ref compartido
             for (const auto& qc: processed) {
