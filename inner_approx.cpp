@@ -308,6 +308,8 @@ Eigen::VectorXd computeIndividualRef(
     const Eigen::VectorXd& s_current,
     const double& beta_processed,
     const int& objSense,
+    const int grad_sense,
+    const double grad_weight,
     IndividualRefDiag* diag
 ){
     if (diag) {
@@ -330,8 +332,8 @@ Eigen::VectorXd computeIndividualRef(
     }
 
     // Correción sobre dirección de mejora en la función objetivo del problema
-    grad_obj*= -objSense;
-    double w = optConfig::GRAD_OBJ_WEIGHT;
+    grad_obj*= grad_sense * objSense;
+    double w = grad_weight;
     Eigen::VectorXd mix_dir = w * grad_obj + (1- w) * (qc.H_neg * s_current);
 
     // s_ref_i* ∝ P_{ran(H_neg_i)} · grad_obj = H_neg_i† · (H_neg_i · grad_obj) original, correción interpolación actual
@@ -408,7 +410,9 @@ Eigen::VectorXd computeSharedRef(
     const QuadraticObject& qcObj,
     const Eigen::VectorXd& s_current,
     const int& objSense,
-    SharedRefDiag* diag
+    const int& grad_sense,
+    const double& grad_weight,
+    SharedRefDiag* diag = nullptr
  ) {
     if (processed.empty()) {
            if (diag) diag->fallback = FallbackReason::NegligibleNorm;
@@ -427,8 +431,7 @@ Eigen::VectorXd computeSharedRef(
         grad_obj.tail(n) = 2*qcObj.Q * x + qcObj.b;
     }
 
-    // ATENTO AQUÍ VARIACIÓN STATIC PROXIMAMENTE
-    grad_obj *= -objSense;
+    grad_obj *= grad_sense * objSense;
 
     // Calculo funcion de costos para el subproblema de alineación compartido
     Eigen::VectorXd c = Eigen::VectorXd::Zero(n+1);
@@ -463,6 +466,7 @@ IterationResult executeInnerIteration(
     double& z_current,
     const std::string& lpFileName,
     int iteration,
+    const AlignConfig& ac,
     FallbackCounter* fCounter
 ) {
     IterationResult result;
@@ -487,80 +491,91 @@ IterationResult executeInnerIteration(
             }
 
 
-        // Precalculo de BETA mediante decaimiento geometrico
-        double beta_raw = optConfig::BETA_DEFLECTION / std::sqrt(processed.size());
-        double beta_processed = std::clamp( beta_raw, optConfig::BETA_DEFLECTION_MIN, optConfig::BETA_DEFLECTION);
+        // Precalculo de BETA
+        double beta_processed;
+        if (ac.beta_policy == "fixed") {
+           beta_processed = ac.beta;
+        } else {
+            double beta_raw = ac.beta / std::sqrt(processed.size());
+            beta_processed = std::clamp(beta_raw, optConfig::BETA_DEFLECTION_MIN, optConfig::BETA_DEFLECTION);
+        }
 
         SharedRefDiag sdiag;
         sdiag.c_norm = std::nan("");
 
-        Eigen::VectorXd s_ref = computeSharedRef(processed, qcObj, s_current, objSense, &sdiag);
-        bool dir_ok = (sdiag.fallback != FallbackReason::NegligibleNorm);
 
         // Aquí verificar si se alineo almenos 1 s_ref
         bool aligned = false;
-        // Aplicamos cortes SOCP evaluados en s_current
-        for (const auto& qc: processed) {
-            // s_probe Individual, theta independiente
-            // Reutilizaremos el IndividualRefDiag para almacenar los valores de los parametros por restricciones
-            IndividualRefDiag diag;
-            diag.qc_name = qc.name;
-            Eigen::VectorXd s_probe;
-            if (!dir_ok) {
-                s_probe = s_current;
-                diag.fallback = FallbackReason::NegligibleNorm;
-            } else {
-                double A    = std::max(0.0,(s_current.transpose()*qc.H_neg*s_current).value());
-                double rho2 = std::max(0.0,(s_current.transpose()*qc.H_pos*s_current).value());
-                double theta = computeThetaMax(
-                    qc,
-                    s_current,
-                    s_ref,
-                    beta_processed,
-                    A,
-                    rho2);
-                // Agregamos los parametros al diag
-                diag.A = A;
-                diag.rho_sq = rho2;
-                diag.gamma = A - rho2;
-                diag.theta = theta;
 
-                // Agregamos los fallbacks al diag
-                if (theta < 0.0) {
-                    diag.fallback = FallbackReason::InKernel;   s_probe = s_current;
-                }
-                else if (theta == 0.0) {
-                    diag.fallback = FallbackReason::OnBoundary; s_probe = s_current;
+        if (ac.ref_mode == "individual"){
+
+        } else if (ac.ref_mode = "shared"){
+            Eigen::VectorXd s_ref = computeSharedRef(processed, qcObj, s_current, objSense, &sdiag);
+            bool dir_ok = (sdiag.fallback != FallbackReason::NegligibleNorm);
+            // Aplicamos cortes SOCP evaluados en el s_current basados en s_ref compartido
+            for (const auto& qc: processed) {
+                // s_probe Individual por theta independiente
+                // Reutilizaremos el IndividualRefDiag para almacenar los valores de los parametros por restricciones
+                IndividualRefDiag diag;
+                diag.qc_name = qc.name;
+                Eigen::VectorXd s_probe;
+                if (!dir_ok) {
+                    s_probe = s_current;
+                    diag.fallback = FallbackReason::NegligibleNorm;
                 } else {
-                    s_probe = s_current + theta*(s_ref - s_current);
-                }
-            }
-            double movement = (s_probe -s_current).norm();
-            appendDiagline(lpFileName, iteration, diag, sdiag, movement);
+                    double A    = std::max(0.0,(s_current.transpose()*qc.H_neg*s_current).value());
+                    double rho2 = std::max(0.0,(s_current.transpose()*qc.H_pos*s_current).value());
+                    double theta = computeThetaMax(
+                        qc,
+                        s_current,
+                        s_ref,
+                        beta_processed,
+                        A,
+                        rho2);
+                    // Agregamos los parametros al diag
+                    diag.A = A;
+                    diag.rho_sq = rho2;
+                    diag.gamma = A - rho2;
+                    diag.theta = theta;
 
-            aligned = aligned || movement > optConfig::TOL_ZERO;
-            applyInnerApproximation(innerModel, qc, s_probe, tempVars, tempConstrs, tempQConstrs);
-            if (fCounter) {
-                switch (diag.fallback){
-                    case FallbackReason::None:
-                        fCounter->None++;
-                        break;
-                    case FallbackReason::NegligibleNorm:
-                        fCounter->Norma_despreciable++;
-                        break;
-                    case FallbackReason::SmallRelativeNorm:
-                        fCounter->Norma_relativa_despreciable++;
-                        break;
-                    case FallbackReason::OnBoundary:
-                        fCounter->En_Frontera++;
-                        break;
-                    case FallbackReason::InKernel:
-                        fCounter->En_Kernel++;
-                        break;
-                    default:
-                        break;
+                    // Agregamos los fallbacks al diag
+                    if (theta < 0.0) {
+                        diag.fallback = FallbackReason::InKernel;   s_probe = s_current;
+                    }
+                    else if (theta == 0.0) {
+                        diag.fallback = FallbackReason::OnBoundary; s_probe = s_current;
+                    } else {
+                        s_probe = s_current + theta*(s_ref - s_current);
+                    }
+                }
+                double movement = (s_probe -s_current).norm();
+                appendDiagline(lpFileName, iteration, diag, sdiag, movement);
+
+                aligned = aligned || movement > optConfig::TOL_ZERO;
+                applyInnerApproximation(innerModel, qc, s_probe, tempVars, tempConstrs, tempQConstrs);
+                if (fCounter) {
+                    switch (diag.fallback){
+                        case FallbackReason::None:
+                            fCounter->None++;
+                            break;
+                        case FallbackReason::NegligibleNorm:
+                            fCounter->Norma_despreciable++;
+                            break;
+                        case FallbackReason::SmallRelativeNorm:
+                            fCounter->Norma_relativa_despreciable++;
+                            break;
+                        case FallbackReason::OnBoundary:
+                            fCounter->En_Frontera++;
+                            break;
+                        case FallbackReason::InKernel:
+                            fCounter->En_Kernel++;
+                            break;
+                        default:
+                            break;
+                    }
                 }
             }
+
         }
 
         result.aligned= aligned;

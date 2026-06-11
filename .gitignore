@@ -18,6 +18,9 @@ git_branch.h
 *.md
 !CLAUDE.md
 
+# Ejecuto bash
+*.sh
+
 # Carpetas 
 Notas/
 Instancias/

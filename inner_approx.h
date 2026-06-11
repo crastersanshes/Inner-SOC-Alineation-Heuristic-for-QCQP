@@ -39,6 +39,14 @@ struct FallbackCounter{
     int qc_totales{0};
 };
 
+struct AlignConfig {
+    std::string ref_mode = "individual";
+    int grad_sense = 1;
+    double grad_weight = 1.0;
+    std::string beta_policy = "geometric";
+    double beta = 0.5;
+};
+
 GRBModel getLinearRelaxation(GRBModel& og_model);
 GRBQuadExpr homogeneizedToGurobi(const Eigen::MatrixXd& H, GRBVar* vars);
 GRBLinExpr vectorToGurobi(const Eigen::VectorXd& H, GRBVar* vars);
@@ -70,6 +78,8 @@ Eigen::VectorXd computeSharedRef(
     const QuadraticObject& qcObj,
     const Eigen::VectorXd& s_current,
     const int& objSense,
+    const int& grad_sense,
+    const double& grad_weight,
     SharedRefDiag* diag = nullptr
 );
 
@@ -84,6 +94,7 @@ IterationResult executeInnerIteration(
     double& z_current,
     const std::string& lpFileName,
     int iteration,
+    const AlignConfig& ac,
     FallbackCounter* fCounter = nullptr
 );
 
@@ -93,8 +104,11 @@ Eigen::VectorXd computeIndividualRef(
     const Eigen::VectorXd& s_current,
     const double& beta_processed,
     const int& objSense,
-    IndividualRefDiag* diag = nullptr
+    const int grad_sense,
+    const double grad_weight,
+    IndividualRefDiag* diag
 );
+
 double computeThetaMax(
     const QuadraticObject& qc,
     const Eigen::VectorXd& s_current,

@@ -31,7 +31,7 @@ TARGET   = solver_$(BRANCH)
 
 
 # SRCS
-SRCS     = main.cpp inner_approx.cpp log.cpp lp_export.cpp
+SRCS     = main.cpp inner_approx.cpp log.cpp lp_export.cpp lpParser.cpp
 
 # ===========================================
 # Reglas de compilación
