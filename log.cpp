@@ -37,8 +37,8 @@ void log(
     const int& iteration ,
     const IterationResult& state,
     const double& z_best_true,
-    double* GAP,
-    const FallbackCounter* fCounter
+    const FallbackCounter* fCounter,
+    double* GAP
 ){
     std::string instance = std::filesystem::path(lpFileName).stem().string();
 

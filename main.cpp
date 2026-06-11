@@ -12,7 +12,6 @@
 #include "structures.h"
 #include "inner_approx.h"
 #include "log.h"
-#include "lpPaser.h"
 #include "runtimeConfig.h"
 
 
@@ -251,26 +250,6 @@ int main(int argc, char* argv[]) {
                 break;
             }
 
-            // 3. Métricas de Convergencia Rigurosas (Invariantes a la Escala)
-            std::cout << "  > Estado Solver                    : " << gurobiStatusToString(result.solverStatus) << '\n';
-            std::cout << "  > Valor Objetivo Local             : " << result.objectiveValue << '\n';
-            std::cout << "  > Valor Objetivo Global (Factible) : " << z_best_true << '\n';
-            std::cout << "  > Valor Objetivo Inner             : " << z_best_inner << '\n';
-            std::cout << "  > Delta Espacial ||s||             : " << result.s_error << '\n';
-            std::cout << "  > Delta Objetivo |z| (Iteraciones) : " << result.z_error << '\n';
-            std::cout << "  > Resumen Fallbacks : " <<  " N_DESP : " << fCounter.Norma_despreciable << '|' <<
-                                                        " N_REL : " << fCounter.Norma_relativa_despreciable << '|' <<
-                                                        " BNDRY : " << fCounter.En_Frontera << '|' <<
-                                                        " KRNEL : " << fCounter.En_Kernel << '|' <<
-                                                        " NONE : " << fCounter.None << '|' << '\n' <<
-                        "  > Se alinearon " << fCounter.None << " de " << fCounter.qc_totales << " QC no convexas " << '\n';
-
-            // LIMPIEZA FCOUNTER
-            fCounter.Norma_despreciable = 0;
-            fCounter.Norma_relativa_despreciable = 0;
-            fCounter.En_Frontera = 0 ;
-            fCounter.En_Kernel = 0;
-            fCounter.None = 0;
 
             // 4. Evaluación del Criterio de Parada
             if (result.s_error <= optConfig::TOL_CONV_S && result.z_error <= optConfig::TOL_CONV_OBJ) {
@@ -320,8 +299,38 @@ int main(int argc, char* argv[]) {
                 }
             }
 
+            // Métricas de Convergencia Rigurosas (Invariantes a la Escala)
+            std::cout << "  > Estado Solver                    : " << gurobiStatusToString(result.solverStatus) << '\n';
+            std::cout << "  > Valor Objetivo Local             : " << result.objectiveValue << '\n';
+            std::cout << "  > Valor Objetivo Global (Factible) : " << z_best_true << '\n';
+            std::cout << "  > Valor Objetivo Inner             : " << z_best_inner << '\n';
+            std::cout << "  > Delta Espacial ||s||             : " << result.s_error << '\n';
+            std::cout << "  > Delta Objetivo |z| (Iteraciones) : " << result.z_error << '\n';
+            std::cout << "  > Resumen Fallbacks : " <<  " N_DESP : " << fCounter.Norma_despreciable << '|' <<
+                                                        " N_REL : " << fCounter.Norma_relativa_despreciable << '|' <<
+                                                        " BNDRY : " << fCounter.En_Frontera << '|' <<
+                                                        " KRNEL : " << fCounter.En_Kernel << '|' <<
+                                                        " NONE : " << fCounter.None << '|' << '\n' <<
+                        "  > Se alinearon " << fCounter.None << " de " << fCounter.qc_totales << " QC no convexas " << '\n';
+
             // Escribimos el log
-            log(lpFileName, k, result, z_best_true, &GAP, &fCounter);
+            if (has_best_known) {
+                double GAP = (z_best_true - best_known);
+                std::cout << " >>> El GAP actual es: " << GAP << '\n';
+                log(lpFileName, k, result, z_best_true, &fCounter, &GAP);
+            } else {
+                // Escribimos el log sin el GAP
+                log(lpFileName, k, result, z_best_true, &fCounter);
+            }
+
+            // LIMPIEZA FCOUNTER
+            fCounter.Norma_despreciable = 0;
+            fCounter.Norma_relativa_despreciable = 0;
+            fCounter.En_Frontera = 0 ;
+            fCounter.En_Kernel = 0;
+            fCounter.None = 0;
+
+            // Actualización iterador
             ++k;
 
         }
@@ -333,8 +342,11 @@ int main(int argc, char* argv[]) {
         }
 
         std::cout << "\n=== Mejor Solución Encontrada ===\n";
-        std::cout << "Valor Objetivo Final (s_current): " << z_current << '\n';
+        std::cout << "Valor inicial (z_0):  " << z_0 << '\n';
         std::cout << "Mejor Valor Encontrado (z_best_true):  " << z_best_true   << '\n';
+        if (has_best_known) {
+            std::cout << "GAP Final:  " << z_best_true - best_known << '\n';
+        }
 
     } catch (const GRBException& e) {
         std::cerr << "[Error Gurobi] Código: " << e.getErrorCode() << " - " << e.getMessage() << '\n';
