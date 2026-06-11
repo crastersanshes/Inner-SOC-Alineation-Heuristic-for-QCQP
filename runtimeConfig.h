@@ -15,7 +15,7 @@ struct RuntimeConfig{
     double beta = 0.5;
 };
 
-RuntimeConfig parseArgs(int argc, char* argv[]) {
+inline RuntimeConfig parseArgs(int argc, char* argv[]) {
     RuntimeConfig base;
     for (int i{2}; i < argc; ++i){
         std::string key = argv[i];

@@ -218,9 +218,6 @@ int main(int argc, char* argv[]) {
         FallbackCounter fCounter;
         fCounter.qc_totales = static_cast<int>(processed.size());
 
-        int stall_count = 0;
-        const int MAX_STALL = 1;
-
         AlignConfig ac {HP.ref_mode, HP.grad_sense, HP.grad_weight, HP.beta_policy, HP.beta};
 
         std::cout << "\n========================================================\n";
@@ -231,7 +228,6 @@ int main(int argc, char* argv[]) {
         while (k < MAX_ITER && !converged) {
             std::cout << "\n[ Iteración k = " << k << " ]------------------------------------\n";
 
-            //Inicializamos el fallback Counter por iteración;
             // 1. Ejecutar el oráculo de optimización local (Construye, resuelve y destruye)
             IterationResult result = executeInnerIteration(baseConvexModel, processed, qcObj, s_current, objIsNonConvex, objSense, numVars, z_current, lpFileName, k, ac, &fCounter);
 
@@ -258,26 +254,7 @@ int main(int argc, char* argv[]) {
                 converged = true;
             }
 
-            bool improved = (objSense == GRB_MINIMIZE)
-                ? (result.objectiveValue <= z_current)
-                : (result.objectiveValue >= z_current);
-
-            if (improved) {
-                s_current = result.s_iteration;
-                z_current = result.objectiveValue;
-                stall_count = 0;
-
-            } else {
-                stall_count++;
-                if (stall_count >= MAX_STALL) {
-                    std::cout << "  > [STALL] Forzando actualización tras " << MAX_STALL << " iteraciones sin mejora.\n";
-                    s_current = result.s_iteration;
-                    z_current = result.objectiveValue;
-                    stall_count = 0;
-                }
-            }
-
-
+            // 5. Actualización variables de estado
             if (result.solverStatus == GRB_OPTIMAL) {
 
                 bool is_best_inner = (objSense == GRB_MINIMIZE)
@@ -331,9 +308,12 @@ int main(int argc, char* argv[]) {
             fCounter.None = 0;
 
             // Actualización iterador
+            s_current = result.s_iteration;
+            z_current = result.objectiveValue;
             ++k;
 
         }
+        log(lpFileName, HP);
 
         // Resumen post bucle
         if (!converged && k == MAX_ITER) {
@@ -347,6 +327,13 @@ int main(int argc, char* argv[]) {
         if (has_best_known) {
             std::cout << "GAP Final:  " << z_best_true - best_known << '\n';
         }
+        std::cout << "Hiperparámetros usados: \n" << "| MAX-ITER       | :" << HP.max_iter << '\n'
+                                                  << "| Solution-limit | :" << HP.solution_limit << '\n'
+                                                  << "| Alineación     | :" << HP.ref_mode << '\n'
+                                                  << "| GRAD-Sense     | :" << HP.grad_sense << '\n'
+                                                  << "| GRAD-Weight    | :" << HP.grad_weight << '\n'
+                                                  << "| Beta-policy    | :" << HP.beta_policy << '\n'
+                                                  << "| Beta           | :" << HP.beta << '\n';
 
     } catch (const GRBException& e) {
         std::cerr << "[Error Gurobi] Código: " << e.getErrorCode() << " - " << e.getMessage() << '\n';

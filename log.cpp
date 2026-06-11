@@ -6,6 +6,7 @@
 #include "gurobi_c++.h"
 #include <string>
 #include "inner_approx.h"
+#include "runtimeConfig.h"
 #include "structures.h"
 #include "git_branch.h"
 #include "time_helper.h"
@@ -69,6 +70,28 @@ void log(
             " > Se alinearon " << fCounter->None << " de " << fCounter->qc_totales << " QC no convexas " << '\n';
     }
     file << '\n';
+}
+
+void log(
+    const std::string& lpFileName,
+    RuntimeConfig HP
+){
+    std::string instance = std::filesystem::path(lpFileName).stem().string();
+    // llamada para el tiempo
+    std::string timestamp = getRunTimeStamp();
+
+    std::string directory_name {std::string(GIT_BRANCH) + '_' + timestamp};
+    std::filesystem::create_directories("LOGS/" + directory_name);
+    std::string logname{"LOGS/" + directory_name + '/' + instance + ".log"};
+    std::ofstream file(logname, std::ios::app); // Crea y abre (o solo abre si ya existe) el archivo en modo append
+
+    file << "Hiperparámetros usados: \n" << "| MAX-ITER       | :" << HP.max_iter << '\n'
+                                              << "| Solution-limit | :" << HP.solution_limit << '\n'
+                                              << "| Alineación     | :" << HP.ref_mode << '\n'
+                                              << "| GRAD-Sense     | :" << HP.grad_sense << '\n'
+                                              << "| GRAD-Weight    | :" << HP.grad_weight << '\n'
+                                              << "| Beta-policy    | :" << HP.beta_policy << '\n'
+                                              << "| Beta           | :" << HP.beta << '\n';
 }
 
 void appendDiagline(

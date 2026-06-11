@@ -4,6 +4,7 @@
 #include <string>
 #include "structures.h"
 #include "inner_approx.h"
+#include "runtimeConfig.h"
 
 std::string gurobiStatusToString(int status);
 
@@ -14,6 +15,12 @@ void log(
     const double& z_best,
     const FallbackCounter* fCounter = nullptr,
     double* GAP = nullptr
+);
+
+// overloading para log final de hiperparámetros
+void log(
+    const std::string& lpFileName,
+    RuntimeConfig HP
 );
 
 void appendDiagline(
