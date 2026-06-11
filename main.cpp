@@ -8,9 +8,12 @@
 #include <Eigen/Dense>
 #include <memory>
 #include "config.h"
+#include "lpParser.h"
 #include "structures.h"
 #include "inner_approx.h"
 #include "log.h"
+#include "lpPaser.h"
+#include "runtimeConfig.h"
 
 
 int main(int argc, char* argv[]) {
@@ -21,6 +24,7 @@ int main(int argc, char* argv[]) {
     }
 
     std::string lpFileName = argv[1];
+    RuntimeConfig HP = parseArgs(argc, argv);
     std::cout << std::fixed << std::setprecision(6);
     std::cout << "Archivo: " << lpFileName << '\n';
 
@@ -85,11 +89,11 @@ int main(int argc, char* argv[]) {
         // ---------------------------------------------------------------------------------------
 
         // 3. Resolvemos modelo original para comparar---
-        model.set(GRB_IntParam_SolutionLimit, 5);
+        model.set(GRB_IntParam_SolutionLimit, HP.solution_limit);
 
         std::cout << '\n';
         std::cout << "Optimizando modelo original\n";
-        std::cout << "Buscando " << 5 << " Soluciones.\n";
+        std::cout << "Buscando " << HP.solution_limit << " Soluciones.\n";
         std::cout << "Esto puede tardar...\n";
 
         model.set(GRB_IntParam_NonConvex, 2);
@@ -114,7 +118,7 @@ int main(int argc, char* argv[]) {
 
         auxModelBuilder(auxModel, nu);
 
-        auxModel.set(GRB_IntParam_SolutionLimit, 5);
+        auxModel.set(GRB_IntParam_SolutionLimit, HP.solution_limit);
         auxModel.set(GRB_IntParam_OutputFlag, 0);
         auxModel.set(GRB_IntParam_NonConvex, 2);
         // auxModel.set(GRB_DoubleAttr_TimeLimit, 60.0);
@@ -194,6 +198,8 @@ int main(int argc, char* argv[]) {
         // AQUI COLOCAR el bucle con executeInnerIteration
         std::cout << "\n === 3. Inicialización Algoritmo ====\n";
 
+        auto[best_known, has_best_known] = parseBestKnown(lpFileName);
+
         Eigen::VectorXd s_current = incumbent;
         double z_current = EvaluateObj(incumbent, qcObj);
 
@@ -206,7 +212,7 @@ int main(int argc, char* argv[]) {
         Eigen::VectorXd s_best_true = s_current;
         Eigen::VectorXd s_best_inner = s_current;
 
-        const int MAX_ITER{250};
+        const int MAX_ITER= HP.max_iter;
         int k{0};
         bool converged = false;
 
@@ -216,7 +222,7 @@ int main(int argc, char* argv[]) {
         int stall_count = 0;
         const int MAX_STALL = 1;
 
-
+        AlignConfig ac {HP.ref_mode, HP.grad_sense, HP.grad_weight, HP.beta_policy, HP.beta};
 
         std::cout << "\n========================================================\n";
         std::cout << "INICIANDO OPTIMIZACIÓN SECUENCIAL (INNER APPROXIMATION)\n";
@@ -228,10 +234,8 @@ int main(int argc, char* argv[]) {
 
             //Inicializamos el fallback Counter por iteración;
             // 1. Ejecutar el oráculo de optimización local (Construye, resuelve y destruye)
-            IterationResult result = executeInnerIteration(baseConvexModel, processed, qcObj, s_current, objIsNonConvex, objSense, numVars, z_current, lpFileName, k, &fCounter);
+            IterationResult result = executeInnerIteration(baseConvexModel, processed, qcObj, s_current, objIsNonConvex, objSense, numVars, z_current, lpFileName, k, ac, &fCounter);
 
-            // Escribimos el log
-            log(lpFileName, k, result, z_best_true, &fCounter);
 
             // 2. Control de Estado del Solver
             if (result.solverStatus == GRB_INFEASIBLE) {
@@ -316,6 +320,8 @@ int main(int argc, char* argv[]) {
                 }
             }
 
+            // Escribimos el log
+            log(lpFileName, k, result, z_best_true, &GAP, &fCounter);
             ++k;
 
         }
