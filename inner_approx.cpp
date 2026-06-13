@@ -178,7 +178,7 @@ void applyEpigraphConstraint(
         Eigen::VectorXd v = -2.0 * H_use * s_star;
 
         lhs_taylor += v(0);
-        for (int j{1}; j < num_rows; ++j) {
+        for (int j{1}; j < static_cast<int>(v.size()); ++j) {
             if (std::abs(v(j)) > optConfig::TOL_ZERO) {
                 lhs_taylor += v(j) * vars[j-1];
             }
@@ -331,13 +331,19 @@ Eigen::VectorXd computeIndividualRef(
         grad_obj.tail(n) = 2*qcObj.Q * x + qcObj.b;
     }
 
-    // Correción sobre dirección de mejora en la función objetivo del problema
+    // Regularizador de dirección usando la dirección de máximo crecimiento del radio cuadrático del cono en s_current
     grad_obj*= grad_sense * objSense;
+    double grad_norm = grad_obj.norm();
+
+    double reg_norm =  (qc.H_neg * s_current).norm();
+    Eigen::VectorXd reg_vec = ((qc.H_neg * s_current)/ reg_norm) * grad_norm;
+
     double w = grad_weight;
-    Eigen::VectorXd mix_dir = w * grad_obj + (1- w) * (qc.H_neg * s_current);
+    Eigen::VectorXd mix_dir = w * grad_obj + (1- w) * reg_vec;
 
     // s_ref_i* ∝ P_{ran(H_neg_i)} · grad_obj = H_neg_i† · (H_neg_i · grad_obj) original, correción interpolación actual
-    Eigen::VectorXd s_ref = qc.P_neg * (qc.P_neg.transpose() * mix_dir);
+    // Eigen::VectorXd s_ref = qc.P_neg * (qc.P_neg.transpose() * mix_dir); implementación correcta, pero quizas susceptible a problmeas de precisión numérica
+    Eigen::VectorXd s_ref = w * qc.P_neg *(qc.P_neg.transpose() * grad_obj) + (1-w)* reg_vec;
 
     // Checkeo magnitud del vector s_ref
     double c_norm = s_ref.norm();
@@ -411,7 +417,6 @@ Eigen::VectorXd computeSharedRef(
     const Eigen::VectorXd& s_current,
     const int& objSense,
     const int& grad_sense,
-    const double& grad_weight,
     SharedRefDiag* diag
  ) {
     if (processed.empty()) {
@@ -493,11 +498,13 @@ IterationResult executeInnerIteration(
 
         // Precalculo de BETA
         double beta_processed;
-        if (ac.beta_policy == "fixed") {
+        if (processed.size() == 0) {
+            beta_processed = ac.beta;
+        } else if (ac.beta_policy == "fixed") {
            beta_processed = ac.beta;
         } else {
-            double beta_raw = ac.beta / std::sqrt(processed.size());
-            beta_processed = std::clamp(beta_raw, optConfig::BETA_DEFLECTION_MIN, optConfig::BETA_DEFLECTION);
+            double beta_raw = ac.beta / std::sqrt(static_cast<int>(processed.size()));
+            beta_processed = std::clamp(beta_raw, optConfig::BETA_DEFLECTION_MIN, ac.beta);
         }
 
         SharedRefDiag sdiag;

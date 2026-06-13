@@ -67,7 +67,7 @@ class GurobiAnalyzer{
             data.b = Eigen::VectorXd::Zero(numVars);
 
             // Extracción Matriz Q
-            for (unsigned int k{0}; k < expr.size(); ++k) // usamos unsigned por tipo de .size(), size() solo considera variables cuadráticas
+            for (unsigned int k{0}; k < expr.size(); ++k) // usamos unsigned por tipo de .size(), size() solo considera variables cuadráticas en un GRBQuadExpr
                 {
                 double coeff = expr.getCoeff(k);
                 GRBVar v1 = expr.getVar1(k);
@@ -421,7 +421,6 @@ inline void auxModelBuilder(GRBModel& auxModel, GRBVar& nu){ // Se podría agreg
         }
 
         // Modificamos restricciones cuadráticas
-        // ASUMIMOS QUE EL SENSE DE LA RESTRICCIÓN ES GRB_LESS_EQUAL
         std::unique_ptr<GRBQConstr[]> qConstrs{auxModel.getQConstrs()};
         for(int i{0}; i < numQConstrs; ++i){
             GRBQuadExpr qcexpr = auxModel.getQCRow(qConstrs[i]);
@@ -440,8 +439,6 @@ inline void auxModelBuilder(GRBModel& auxModel, GRBVar& nu){ // Se podría agreg
             }
 
             auxModel.remove(qConstrs[i]);
-
-            //auxModel.addQConstr(qcexpr - nu <= qcRHS, name + "_auxMod");
 
         }
 

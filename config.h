@@ -25,12 +25,9 @@ namespace optConfig{
 
     constexpr  double TOL_CONV_OBJ = 1e-5;
 
-    // Hiperparametros en alineación
-    constexpr double BETA_DEFLECTION = 0.9;
-
+    // Parámetros en alineación
     constexpr double BETA_DEFLECTION_MIN = 0.1;
 
-    constexpr double GRAD_OBJ_WEIGHT = 0.7;
 }
 
 #endif
