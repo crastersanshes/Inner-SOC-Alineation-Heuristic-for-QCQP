@@ -242,6 +242,24 @@ GRBModel getConvexModel(const GRBModel& model, const std::vector<QuadraticObject
 //     return false;
 // }
 
+Eigen::VectorXd objImprovementDir(
+    const QuadraticObject& qcObj,
+    const Eigen::VectorXd& s_current,
+    int grad_sense,
+    int objSense
+) {
+    int n = qcObj.Q.rows();
+    Eigen::VectorXd g = Eigen::VectorXd::Zero(n+1);
+    if(qcObj.H.size() > 0) {
+        g = 2.0 * qcObj.H * s_current; // Para obj cuadrático no convexo
+    } else {
+        g.tail(n) = 2.0 * qcObj.Q * s_current.tail(n) + qcObj.b; // En el caso convexo o lineal se calcula Q,b y c pero no así H, por eso se escribe así
+    }
+    g(0) = 0.0;
+    g *= grad_sense* objSense;
+    return g;
+}
+
 // Funcion para computer el maximo theta
 double computeThetaMax(
     const QuadraticObject& qc,
@@ -320,19 +338,7 @@ Eigen::VectorXd computeIndividualRef(
         diag->theta    = std::nan("");
     }
    // Calculo gradiente función objetivo evaludo en s^* (s_current)
-    int n = qcObj.Q.rows();
-    Eigen::VectorXd grad_obj(n+1);
-
-    if (qcObj.H.size() > 0) {
-        grad_obj = 2* qcObj.H * s_current;
-    } else {
-        Eigen::VectorXd x = s_current.tail(n);
-        grad_obj(0) = 2*qcObj.c + qcObj.b.transpose() * x;
-        grad_obj.tail(n) = 2*qcObj.Q * x + qcObj.b;
-    }
-
-    // Regularizador de dirección usando la dirección de máximo crecimiento del radio cuadrático del cono en s_current
-    grad_obj*= grad_sense * objSense;
+    Eigen::VectorXd grad_obj = objImprovementDir(qcObj, s_current, grad_sense, objSense); // toda la lógica se repetía en computeSharedRef, asi que se modularizo
     double grad_norm = grad_obj.norm();
 
     double reg_norm =  (qc.H_neg * s_current).norm();
@@ -423,20 +429,10 @@ Eigen::VectorXd computeSharedRef(
            if (diag) diag->fallback = FallbackReason::NegligibleNorm;
            return s_current;
     }
-    // Calculo gradiente función objetivo evaludo en s^* (s_current)
+
     int n = qcObj.Q.rows();
-    Eigen::VectorXd grad_obj(n+1);
-
-    // Checeko tamaño matriz
-    if (qcObj.H.size() > 0) {
-        grad_obj = 2* qcObj.H * s_current;
-    } else {
-        Eigen::VectorXd x = s_current.tail(n);
-        grad_obj(0) = 2*qcObj.c + qcObj.b.transpose() * x;
-        grad_obj.tail(n) = 2*qcObj.Q * x + qcObj.b;
-    }
-
-    grad_obj *= grad_sense * objSense;
+    // Calculo gradiente función objetivo evaludo en s^* (s_current)
+    Eigen::VectorXd grad_obj = objImprovementDir(qcObj, s_current, grad_sense, objSense); // toda la lógica se repetía en computeSharedRef, asi que se modularizo
 
     // Calculo funcion de costos para el subproblema de alineación compartido
     Eigen::VectorXd c = Eigen::VectorXd::Zero(n+1);
@@ -548,7 +544,7 @@ IterationResult executeInnerIteration(
                 }
             }
         } else if (ac.ref_mode == "shared"){
-            Eigen::VectorXd s_ref = computeSharedRef(processed, qcObj, s_current, objSense, ac.grad_sense, ac.grad_weight, &sdiag);
+            Eigen::VectorXd s_ref = computeSharedRef(processed, qcObj, s_current, objSense, ac.grad_sense, &sdiag);
             bool dir_ok = (sdiag.fallback != FallbackReason::NegligibleNorm);
             // Aplicamos cortes SOCP evaluados en el s_current basados en s_ref compartido
             for (const auto& qc: processed) {

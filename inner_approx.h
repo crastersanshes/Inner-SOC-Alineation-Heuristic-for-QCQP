@@ -79,7 +79,6 @@ Eigen::VectorXd computeSharedRef(
     const Eigen::VectorXd& s_current,
     const int& objSense,
     const int& grad_sense,
-    const double& grad_weight,
     SharedRefDiag* diag = nullptr
 );
 
@@ -118,5 +117,11 @@ double computeThetaMax(
     const double& rho_squared
 );
 
+Eigen::VectorXd objImprovementDir(
+    const QuadraticObject& qcObj,
+    const Eigen::VectorXd& s_current,
+    int grad_sense,
+    int objSense
+);
 
 #endif
