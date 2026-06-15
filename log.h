@@ -23,6 +23,12 @@ void log(
     RuntimeConfig HP
 );
 
+// overloading para el log del tiempo
+void log(
+    const std::string& lpFileName,
+    const double& elapsed
+);
+
 void appendDiagline(
     const std::string& lpFileName,
     int iteration,

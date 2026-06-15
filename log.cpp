@@ -94,6 +94,23 @@ void log(
                                               << "| Beta           | :" << HP.beta << '\n';
 }
 
+
+void log(
+    const std::string& lpFileName,
+    const double& elapsed
+){
+    std::string instance = std::filesystem::path(lpFileName).stem().string();
+    // llamada para el tiempo
+    std::string timestamp = getRunTimeStamp();
+
+    std::string directory_name {std::string(GIT_BRANCH) + '_' + timestamp};
+    std::filesystem::create_directories("LOGS/" + directory_name);
+    std::string logname{"LOGS/" + directory_name + '/' + instance + ".log"};
+    std::ofstream file(logname, std::ios::app); // Crea y abre (o solo abre si ya existe) el archivo en modo append
+
+    file << "Tiempo de ejecución: " << elapsed << "s\n";
+}
+
 void appendDiagline(
     const std::string& lpFileName,
     int iteration,

@@ -13,7 +13,7 @@
 #include "inner_approx.h"
 #include "log.h"
 #include "runtimeConfig.h"
-
+#include <chrono>
 
 int main(int argc, char* argv[]) {
     // Chequeamos que se hayan ingresado 2 argumentos al ejecutar
@@ -24,6 +24,9 @@ int main(int argc, char* argv[]) {
 
     std::string lpFileName = argv[1];
     RuntimeConfig HP = parseArgs(argc, argv);
+    // Agregamos linea de contador
+    auto t_start = std::chrono::steady_clock::now();
+
     std::cout << std::fixed << std::setprecision(6);
     std::cout << "Archivo: " << lpFileName << '\n';
 
@@ -88,25 +91,25 @@ int main(int argc, char* argv[]) {
         // ---------------------------------------------------------------------------------------
 
         // 3. Resolvemos modelo original para comparar---
-        model.set(GRB_IntParam_SolutionLimit, HP.solution_limit);
+        //model.set(GRB_IntParam_SolutionLimit, HP.solution_limit);
 
-        std::cout << '\n';
-        std::cout << "Optimizando modelo original\n";
-        std::cout << "Buscando " << HP.solution_limit << " Soluciones.\n";
-        std::cout << "Esto puede tardar...\n";
+        //std::cout << '\n';
+        //std::cout << "Optimizando modelo original\n";
+        //std::cout << "Buscando " << HP.solution_limit << " Soluciones.\n";
+        //std::cout << "Esto puede tardar...\n";
 
-        model.set(GRB_IntParam_NonConvex, 2);
-        model.optimize();
+        //model.set(GRB_IntParam_NonConvex, 2);
+        //model.optimize();
 
-        int solCount_og = model.get(GRB_IntAttr_SolCount);
+        //int solCount_og = model.get(GRB_IntAttr_SolCount);
 
-        if (solCount_og>0){
-            double ObjVal = model.get(GRB_DoubleAttr_ObjVal);
-            std::cout << "Total de " << solCount_og << " soluciones factibles encontradas.\n";
-            std::cout << "Valor " << ObjVal << '\n';
-        } else {
-            throw std::runtime_error("No se encontro solución factible");
-        }
+        //if (solCount_og>0){
+            //double ObjVal = model.get(GRB_DoubleAttr_ObjVal);
+            //std::cout << "Total de " << solCount_og << " soluciones factibles encontradas.\n";
+            //std::cout << "Valor " << ObjVal << '\n';
+            //} else {
+            //throw std::runtime_error("No se encontro solución factible");
+            //}
 
 
         // 3.1 Modelo auxiliar para encontrar solución interior.
@@ -346,6 +349,12 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
+
+    auto t_end = std::chrono::steady_clock::now();
+    double elapsed = std::chrono::duration<double>(t_end - t_start).count();
+
+    log(lpFileName, elapsed);
+    std::cout << "Tiempo de ejecución: " << elapsed << "s\n";
     std::cout << "\n=== Ejecución Finalizada ===" << '\n';
     return 0;
 }

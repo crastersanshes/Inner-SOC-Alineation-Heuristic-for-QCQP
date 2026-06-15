@@ -12,6 +12,11 @@
   INSTANCIAS="./Instancias"
   IGNORAR=(
       "ngone.lp"
+      "camshape100.lp"
+      "camshape200.lp"
+      "camshape400.lp"
+      "camshape800.lp"
+      "dispatch.lp"
   )
 
   if [ ! -x "$SOLVER" ]; then
