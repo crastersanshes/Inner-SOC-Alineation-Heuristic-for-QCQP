@@ -1,0 +1,11 @@
+1. Mergear la heurística a un solo algoritmo donde segun el hiperparametro, "ref-mode" se decida si la alineación sera "noalineation", "individual" o "shared"
+
+2. Agregar un parametro que sea --mode, que reciba de parametro "debug" o "eval".
+	- En "debug" que se activen los appendDiagLine() y también la escritura de archivos .lp
+	- En "eval" solo debe de salir el .log
+
+3. Corregír el tema del grad-weight, recibar el tema del gradiente sobre el espacio homogeneizado y el espacio original.
+
+4. Evaluar el comportamiento de la heurística cuando la prímera solución no es necesariamente interior.
+
+5. Por otro lado, evaluar si agregar un sistema de solución interior para lassoluciones de las InnerApprox, para que sirvan como anclas.

@@ -87,6 +87,7 @@ void log(
 
     file << "Hiperparámetros usados: \n" << "| MAX-ITER       | :" << HP.max_iter << '\n'
                                               << "| Solution-limit | :" << HP.solution_limit << '\n'
+                                              << "| Modo           | :" << (HP.mode ? std::string("Evaluation"): std::string("Debug")) << '\n'
                                               << "| Alineación     | :" << HP.ref_mode << '\n'
                                               << "| GRAD-Sense     | :" << HP.grad_sense << '\n'
                                               << "| GRAD-Weight    | :" << HP.grad_weight << '\n'

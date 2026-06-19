@@ -345,8 +345,6 @@ Eigen::VectorXd computeIndividualRef(
     Eigen::VectorXd reg_vec = ((qc.H_neg * s_current)/ reg_norm) * grad_norm;
 
     double w = grad_weight;
-    Eigen::VectorXd mix_dir = w * grad_obj + (1- w) * reg_vec;
-
     // s_ref_i* ∝ P_{ran(H_neg_i)} · grad_obj = H_neg_i† · (H_neg_i · grad_obj) original, correción interpolación actual
     // Eigen::VectorXd s_ref = qc.P_neg * (qc.P_neg.transpose() * mix_dir); implementación correcta, pero quizas susceptible a problmeas de precisión numérica
     Eigen::VectorXd s_ref = w * qc.P_neg *(qc.P_neg.transpose() * grad_obj) + (1-w)* reg_vec;
@@ -516,7 +514,10 @@ IterationResult executeInnerIteration(
                 Eigen::VectorXd s_probe = computeIndividualRef(qc, qcObj, s_current, beta_processed, objSense, ac.grad_sense, ac.grad_weight, &diag);
 
                 double movement = (s_probe -s_current).norm();
-                appendDiagline(lpFileName, iteration, diag, sdiag, movement);
+
+                if (!ac.mode){
+                    appendDiagline(lpFileName, iteration, diag, sdiag, movement);
+                }
 
                 aligned = aligned || movement > optConfig::TOL_ZERO;
                 applyInnerApproximation(innerModel, qc, s_probe, tempVars, tempConstrs, tempQConstrs);
@@ -583,7 +584,10 @@ IterationResult executeInnerIteration(
                     }
                 }
                 double movement = (s_probe -s_current).norm();
-                appendDiagline(lpFileName, iteration, diag, sdiag, movement);
+
+                if (!ac.mode){
+                    appendDiagline(lpFileName, iteration, diag, sdiag, movement);
+                }
 
                 aligned = aligned || movement > optConfig::TOL_ZERO;
                 applyInnerApproximation(innerModel, qc, s_probe, tempVars, tempConstrs, tempQConstrs);
@@ -609,7 +613,6 @@ IterationResult executeInnerIteration(
                     }
                 }
             }
-
         }
 
         result.aligned= aligned;
@@ -657,7 +660,9 @@ IterationResult executeInnerIteration(
         double abs_diff_z = std::abs(result.objectiveValue - z_current);
         result.z_error = abs_diff_z / std::max(1.0, std::abs(z_current));
 
-        lpExport(innerModel, lpFileName, iteration, s_current, result.s_iteration);
+        if (!ac.mode){
+            lpExport(innerModel, lpFileName, iteration, s_current, result.s_iteration);
+        }
 
         // Rollback
         for (auto& qc : tempQConstrs) { innerModel.remove(qc); }

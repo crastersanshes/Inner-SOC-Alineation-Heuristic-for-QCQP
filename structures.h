@@ -50,7 +50,7 @@ struct IterationResult {
     int solverStatus;
     double z_error;
     double s_error;
-    bool aligned;
+    bool aligned = false;
     // int best_iteration {0};
 };
 

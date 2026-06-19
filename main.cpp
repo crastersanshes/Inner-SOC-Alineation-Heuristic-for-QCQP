@@ -221,7 +221,7 @@ int main(int argc, char* argv[]) {
         FallbackCounter fCounter;
         fCounter.qc_totales = static_cast<int>(processed.size());
 
-        AlignConfig ac {HP.ref_mode, HP.grad_sense, HP.grad_weight, HP.beta_policy, HP.beta};
+        AlignConfig ac {HP.mode, HP.ref_mode, HP.grad_sense, HP.grad_weight, HP.beta_policy, HP.beta};
 
         std::cout << "\n========================================================\n";
         std::cout << "INICIANDO OPTIMIZACIÓN SECUENCIAL (INNER APPROXIMATION)\n";

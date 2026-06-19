@@ -40,6 +40,7 @@ struct FallbackCounter{
 };
 
 struct AlignConfig {
+    int mode = 0;
     std::string ref_mode = "individual";
     int grad_sense = 1;
     double grad_weight = 1.0;
