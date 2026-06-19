@@ -30,6 +30,7 @@ std::string fallbackToString(FallbackReason r) {
           case FallbackReason::SmallRelativeNorm: return "NORM_REL";
           case FallbackReason::OnBoundary:     return "BNDR";
           case FallbackReason::InKernel:       return "KERN";
+          case FallbackReason::InvalidHomogeneizedValue: return "INV_VAL";
           default:                              return "???";
       }
   }
@@ -56,7 +57,7 @@ void log(
         << "  OBJ=" << std::right << std::fixed << std::setprecision(6) << std::setw(14) << state.objectiveValue << '|'
         << "  BEST_OBJ=" << std::right << std::fixed << std::setprecision(6) << std::setw(14) << z_best_true << '|';
     if (GAP) {
-        file << " GAP=" << std::right << std::fixed << std::setprecision(6) << std::setw(14) << *GAP << '|';
+        file << " GAP=" << std::right << std::fixed << std::setprecision(6) << std::setw(14) << *GAP << "% |";
     }
     file << "  Z_ERROR=" << std::right << std::fixed << std::setprecision(4) << std::setw(9) << state.z_error << '|'
         << "  S_ERROR=" << std::right << std::fixed << std::setprecision(4) << std::setw(9) << state.s_error << '|' //setprecision es persistente (hasta cambiarlo) setw NO
@@ -66,6 +67,7 @@ void log(
                                                 " N_REL : " << fCounter->Norma_relativa_despreciable << '|' <<
                                                 " BNDRY : " << fCounter->En_Frontera << '|' <<
                                                 " KRNEL : " << fCounter->En_Kernel << '|' <<
+                                                " INV_VAL : " << fCounter->Valor_Homogeneizado_Invalido << '|' <<
                                                 " NONE : " <<  fCounter->None << '|' << '\n' <<
             " > Se alinearon " << fCounter->None << " de " << fCounter->qc_totales << " QC no convexas " << '\n';
     }

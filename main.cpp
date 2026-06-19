@@ -159,14 +159,14 @@ int main(int argc, char* argv[]) {
             }
         }
 
+
+        // EVALUACIÓN HARDCODED DEL INCUMBENTE SOBRE LA FUNCIÓN OBJETIVO ORIGINAL
+        /*
         // Evaluamos el incumbente del modelo auxiliar en el modelo original
         std::unique_ptr<GRBVar[]> vars_og {model.getVars()};
         for (int j = 0; j < numVars; ++j) {
             vars_og[j].set(GRB_DoubleAttr_Start, incumbent(j+1));
         }
-
-        // EVALUACIÓN HARDCODED DEL INCUMBENTE SOBRE LA FUNCIÓN OBJETIVO ORIGINAL
-        /*
         model.update();
         model.set(GRB_IntParam_OutputFlag,1);
         model.optimize();
@@ -201,6 +201,7 @@ int main(int argc, char* argv[]) {
         std::cout << "\n === 3. Inicialización Algoritmo ====\n";
 
         auto[best_known, has_best_known] = parseBestKnown(lpFileName);
+        double GAP = std::nan("");
 
         Eigen::VectorXd s_current = incumbent;
         double z_current = EvaluateObj(incumbent, qcObj);
@@ -290,12 +291,13 @@ int main(int argc, char* argv[]) {
                                                         " N_REL : " << fCounter.Norma_relativa_despreciable << '|' <<
                                                         " BNDRY : " << fCounter.En_Frontera << '|' <<
                                                         " KRNEL : " << fCounter.En_Kernel << '|' <<
+                                                        " INV_VAL : " << fCounter.Valor_Homogeneizado_Invalido << '|' <<
                                                         " NONE : " << fCounter.None << '|' << '\n' <<
                         "  > Se alinearon " << fCounter.None << " de " << fCounter.qc_totales << " QC no convexas " << '\n';
 
             // Escribimos el log
             if (has_best_known) {
-                double GAP = (z_best_true - best_known);
+                GAP = std::abs(z_best_true - best_known)/std::max(1.0,std::abs(best_known) ) * 100; // GAP relativo porcentual
                 std::cout << " >>> El GAP actual es: " << GAP << '\n';
                 log(lpFileName, k, result, z_best_true, &fCounter, &GAP);
             } else {
@@ -308,6 +310,7 @@ int main(int argc, char* argv[]) {
             fCounter.Norma_relativa_despreciable = 0;
             fCounter.En_Frontera = 0 ;
             fCounter.En_Kernel = 0;
+            fCounter.Valor_Homogeneizado_Invalido = 0;
             fCounter.None = 0;
 
             // Actualización iterador
@@ -328,10 +331,12 @@ int main(int argc, char* argv[]) {
         std::cout << "Valor inicial (z_0):  " << z_0 << '\n';
         std::cout << "Mejor Valor Encontrado (z_best_true):  " << z_best_true   << '\n';
         if (has_best_known) {
-            std::cout << "GAP Final:  " << z_best_true - best_known << '\n';
+           std::cout << "Mejor cota primal: " << best_known << '\n'
+                     << "GAP Final:  " << GAP << "%\n";
         }
         std::cout << "Hiperparámetros usados: \n" << "| MAX-ITER       | :" << HP.max_iter << '\n'
                                                   << "| Solution-limit | :" << HP.solution_limit << '\n'
+                                                  << "| Modo           | :" << (HP.mode ? "Evaluación" : "Debug") << '\n'
                                                   << "| Alineación     | :" << HP.ref_mode << '\n'
                                                   << "| GRAD-Sense     | :" << HP.grad_sense << '\n'
                                                   << "| GRAD-Weight    | :" << HP.grad_weight << '\n'

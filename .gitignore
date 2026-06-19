@@ -16,7 +16,7 @@ git_branch.h
 
 # Notas en markdown
 *.md
-!CLAUDE.md
+CLAUDE.md
 
 # Ejecuto bash
 *.sh

@@ -349,6 +349,7 @@ Eigen::VectorXd computeIndividualRef(
     // Eigen::VectorXd s_ref = qc.P_neg * (qc.P_neg.transpose() * mix_dir); implementación correcta, pero quizas susceptible a problmeas de precisión numérica
     Eigen::VectorXd s_ref = w * qc.P_neg *(qc.P_neg.transpose() * grad_obj) + (1-w)* reg_vec;
 
+
     // Checkeo magnitud del vector s_ref
     double c_norm = s_ref.norm();
     if (c_norm < optConfig::TOL_ZERO) {
@@ -365,7 +366,19 @@ Eigen::VectorXd computeIndividualRef(
         }
         return s_current;  // fallback: norma demasiado pequeña con respecto a s_current
     }
-    s_ref *= (s_current.norm() / c_norm);
+
+
+
+    if (s_ref(0) > 0){
+        s_ref /= s_ref(0);
+    } else {
+        if (diag) {
+            diag->fallback = FallbackReason::InvalidHomogeneizedValue;
+        }
+        return s_current;
+    }
+
+    //s_ref *= (s_current.norm() / c_norm);
 
     // --- --- ---
 
@@ -445,10 +458,18 @@ Eigen::VectorXd computeSharedRef(
           if (diag) diag->fallback = FallbackReason::NegligibleNorm;
             return s_current;
     }
-    double current_norm = s_current.norm();
+    // double current_norm = s_current.norm();
     // Normalización c a magnitud de s_current
-    c *= (current_norm / c_norm);
+    // c *= (current_norm / c_norm);
 
+    if (c(0) > 0){
+        c /= c(0);
+    } else {
+        if (diag) {
+            diag->fallback = FallbackReason::InvalidHomogeneizedValue;
+        }
+        return s_current;
+    }
     return c;
  }
 
@@ -508,11 +529,15 @@ IterationResult executeInnerIteration(
         // Aquí verificar si se alineo almenos 1 s_ref
         bool aligned = false;
 
-        if (ac.ref_mode == "individual"){
+        if (ac.ref_mode == "none"){
+            // Aplicamos cortes SOCP evaluados en s_current
+            for (const auto& qc: processed) {
+                applyInnerApproximation(innerModel, qc, s_current, tempVars, tempConstrs, tempQConstrs);
+            }
+        } else if (ac.ref_mode == "individual"){
             for (const auto& qc: processed) {
                 IndividualRefDiag diag;
                 Eigen::VectorXd s_probe = computeIndividualRef(qc, qcObj, s_current, beta_processed, objSense, ac.grad_sense, ac.grad_weight, &diag);
-
                 double movement = (s_probe -s_current).norm();
 
                 if (!ac.mode){

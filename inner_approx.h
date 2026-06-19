@@ -12,20 +12,21 @@ enum class FallbackReason {
     NegligibleNorm,
     SmallRelativeNorm,
     OnBoundary,
-    InKernel
+    InKernel,
+    InvalidHomogeneizedValue
 };
 
 struct IndividualRefDiag{
-    double theta;
-    double gamma;
-    double A;
-    double rho_sq;
+    double theta = std::nan("");
+    double gamma = std::nan("");
+    double A = std::nan("");
+    double rho_sq = std::nan("");
     std::string qc_name;
     FallbackReason fallback {FallbackReason::None};
 };
 
 struct SharedRefDiag{
-    double c_norm;
+    double c_norm = std::nan("");
     FallbackReason fallback {FallbackReason::None};
 };
 
@@ -36,6 +37,7 @@ struct FallbackCounter{
     int Norma_relativa_despreciable{0};
     int En_Frontera{0};
     int En_Kernel{0};
+    int Valor_Homogeneizado_Invalido{0};
     int qc_totales{0};
 };
 
