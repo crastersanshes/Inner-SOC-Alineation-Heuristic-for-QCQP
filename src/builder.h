@@ -2,8 +2,10 @@
 #define BUILDER_H
 
 #include "gurobi_c++.h"
+#include <algorithm>
 #include <iostream>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,6 +23,7 @@ struct LinTerm {
 
 // constraint | objective data
 struct QuadData {
+    std::vector<int> J;
     std::vector<QuadTerm> quad;
     std::vector<LinTerm> lin;
     double c = 0.0;
@@ -77,6 +80,35 @@ class InstanceData {
         ub.assign(UBpointer.get(), UBpointer.get() + numvars);
     }
 
+    void support_builder() {
+        support_builder_helper(objective);
+        for (QuadData &qc : quadCons) {
+            support_builder_helper(qc);
+        }
+    }
+
+    void support_builder_helper(QuadData &qc) {
+        int quad_size = qc.quad.size();
+        int lin_size = qc.lin.size();
+        qc.J.reserve(2 * quad_size + lin_size);
+
+        // add the quad terms
+        for (const auto &t : qc.quad) {
+            qc.J.push_back(t.i);
+            qc.J.push_back(t.j);
+        }
+
+        // add the linear terms
+        for (const auto &t : qc.lin) {
+            qc.J.push_back(t.i);
+        }
+
+        // sort + unique + erase
+        std::sort(qc.J.begin(), qc.J.end());
+        auto unique_vec = std::unique(qc.J.begin(), qc.J.end());
+        qc.J.erase(unique_vec, qc.J.end());
+    }
+
   public:
     int numvars{};
     int numcons{};
@@ -117,8 +149,9 @@ class InstanceData {
             char recovered_sense = qcons[k].get(GRB_CharAttr_QCSense);
 
             if (recovered_sense == '=') {
-                throw std::invalid_argument("Invalid  '" + recovered_sense +
-                                            "'");
+                throw std::invalid_argument(
+                    "Equality QC not supported (index " + std::to_string(k) +
+                    ')');
             }
 
             if (recovered_sense == '>') {
@@ -136,7 +169,9 @@ class InstanceData {
         // Variable bounds
         std::unique_ptr<GRBVar[]> vars{model.getVars()};
         varbound_builder(model, vars.get());
+
+        // Support matrix builder
+        support_builder();
     }
 };
-
 #endif
