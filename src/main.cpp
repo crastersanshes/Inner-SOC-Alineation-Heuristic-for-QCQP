@@ -1,4 +1,5 @@
 #include "builder.h"
+#include "evaluator.h"
 #include "gurobi_c++.h"
 #include "runtime_config.h"
 #include "spectral_builder.h"
@@ -28,20 +29,10 @@ int main(int argc, char *argv[]) {
         // Parse all instance information
         InstanceData instance(model);
 
-        // for (const auto &qc : instance.quadCons) {
-        //     std::cout << "QC " << qc.id << '\n';
-        //     for (const auto &indexes : qc.J) {
-        //         std::cout << indexes << ',';
-        //     }
-        //     std::cout << '\n';
-        // }
+        // Spectral Separator + Constructor
+        SpectralData spec = SpectralData(instance);
 
-        SpectralData HMatrixInfo = SpectralData(instance);
-
-        for (auto &hm : HMatrixInfo.blocks) {
-            std::cout << "Constraint Homogeneized " << hm.id << " is "
-                      << hm.norm_error << '\n';
-        }
+        model.set(GRB_IntParam_NonConvex, 2);
 
     } catch (const GRBException &e) {
         std::cerr << "[Error Gurobi] Code: " << e.getErrorCode() << " - "
