@@ -19,6 +19,7 @@ class RuntimeConfig {
   public:
     // Here locate the runtime parameters
     int max_iter{100};
+    double seed_time{10};
     std::string instance;
 
     // TODO: Habra que actualizar al agregar parametros

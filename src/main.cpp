@@ -3,6 +3,7 @@
 #include "gurobi_c++.h"
 #include "runtime_config.h"
 #include "spectral_builder.h"
+#include "sub_problem.h"
 #include <iostream>
 
 int main(int argc, char *argv[]) {
@@ -32,7 +33,13 @@ int main(int argc, char *argv[]) {
         // Spectral Separator + Constructor
         SpectralData spec = SpectralData(instance);
 
-        model.set(GRB_IntParam_NonConvex, 2);
+        // Seed model
+        std::vector<double> x_seed;
+        x_seed = seed(model, cfg.seed_time);
+
+        Violation out = max_violation(instance, x_seed);
+        std::cout << "Max violation: " << out.max_viol << " on " << out.argmax
+                  << '\n';
 
     } catch (const GRBException &e) {
         std::cerr << "[Error Gurobi] Code: " << e.getErrorCode() << " - "
